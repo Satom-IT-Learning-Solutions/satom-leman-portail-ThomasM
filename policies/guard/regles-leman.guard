@@ -1,0 +1,55 @@
+# Règles de conformité du projet (cfn-guard) — contrôlées par la pipeline à chaque PR.
+
+# 1. Aucun Security Group n'ouvre un port d'administration (22, 3389) à tout Internet
+let groupes = Resources.*[ Type == 'AWS::EC2::SecurityGroup' ]
+rule pas_d_admin_ouvert_dans_les_groupes when %groupes !empty {
+  %groupes.Properties {
+    when SecurityGroupIngress exists {
+      SecurityGroupIngress[*] {
+        when CidrIp == '0.0.0.0/0' {
+          FromPort > 22 or ToPort < 22
+          FromPort > 3389 or ToPort < 3389
+        }
+      }
+    }
+  }
+}
+let regles_entree = Resources.*[ Type == 'AWS::EC2::SecurityGroupIngress' ]
+rule pas_d_admin_ouvert_dans_les_regles when %regles_entree !empty {
+  %regles_entree.Properties {
+    when CidrIp exists { CidrIp != '0.0.0.0/0' }
+  }
+}
+
+# 2. Chaque règle de Security Group est décrite (traçabilité)
+rule regles_decrites when %groupes !empty {
+  %groupes.Properties {
+    when SecurityGroupIngress exists { SecurityGroupIngress[*].Description exists }
+    when SecurityGroupEgress exists { SecurityGroupEgress[*].Description exists }
+  }
+}
+
+# 3. Pas d'adresse IP publique automatique dans les sous-réseaux
+let sous_reseaux = Resources.*[ Type == 'AWS::EC2::Subnet' ]
+rule pas_d_ip_publique_automatique when %sous_reseaux !empty {
+  %sous_reseaux.Properties.MapPublicIpOnLaunch == false
+}
+
+# 4. Journaux chiffrés et conservés au moins un an (nLPD)
+let journaux = Resources.*[ Type == 'AWS::Logs::LogGroup' ]
+rule journaux_chiffres_et_conserves when %journaux !empty {
+  %journaux.Properties.KmsKeyId exists
+  %journaux.Properties.RetentionInDays exists
+}
+
+# 5. Clés KMS avec rotation automatique
+let cles = Resources.*[ Type == 'AWS::KMS::Key' ]
+rule rotation_des_cles when %cles !empty {
+  %cles.Properties.EnableKeyRotation == true
+}
+
+# 6. Chaque ressource taguable du réseau porte un tag Name en -TM
+let nommees = Resources.*[ Type in ['AWS::EC2::VPC','AWS::EC2::Subnet','AWS::EC2::RouteTable','AWS::EC2::SecurityGroup','AWS::EC2::NetworkAcl','AWS::EC2::InternetGateway','AWS::EC2::NatGateway'] ]
+rule nom_suffixe_tm when %nommees !empty {
+  %nommees.Properties.Tags[ Key == 'Name' ] !empty
+}

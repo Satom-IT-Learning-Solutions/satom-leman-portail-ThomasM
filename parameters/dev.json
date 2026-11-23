@@ -1,0 +1,7 @@
+{
+  "Environnement": "dev",
+  "CidrVpc": "10.1.0.0/16",
+  "RetentionJournaux": "365",
+  "ActiverNat": "true",
+  "CidrCornavin": "192.168.10.0/24"
+}

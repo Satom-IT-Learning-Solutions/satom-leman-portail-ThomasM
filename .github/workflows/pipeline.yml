@@ -1,0 +1,173 @@
+# Pipeline DevSecOps du portail Groupe Léman Finance (TP final)
+# PR : qualité, sécurité statique, SBOM.  Fusion dans main : + déploiement dev, tests, prod (validation manuelle), contrôles.
+name: pipeline
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-north-1
+  CFN_GUARD_VERSION: "3.3.0"
+  GITLEAKS_VERSION: "8.21.2"
+
+jobs:
+  qualite:
+    name: 1 · Qualité du code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet "cfn-lint>=1,<2" yamllint
+      - name: cfn-lint (templates CloudFormation)
+        run: cfn-lint templates/*.yaml
+      - name: yamllint
+        run: yamllint -c .yamllint.yml templates .github
+      - name: shellcheck (scripts et tests)
+        run: shellcheck -S warning -x scripts/*.sh tests/*.sh
+
+  securite:
+    name: 2 · Sécurité statique
+    needs: qualite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Checkov (IaC)
+        run: |
+          pip install --quiet checkov
+          checkov -d templates --framework cloudformation --compact --quiet --skip-download -o cli -o junitxml --output-file-path console,checkov.xml
+      - name: cfn-guard (règles du projet)
+        run: |
+          curl -sSL "https://github.com/aws-cloudformation/cloudformation-guard/releases/download/${CFN_GUARD_VERSION}/cfn-guard-v3-x86_64-ubuntu-latest.tar.gz" | tar xz
+          ./cfn-guard-v3-*/cfn-guard validate -d templates -r policies/guard -o single-line-summary --show-summary fail
+      - name: Gitleaks (secrets dans tout l'historique)
+        run: |
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar xz gitleaks
+          ./gitleaks git --redact --verbose --exit-code 1 .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rapport-checkov
+          path: checkov.xml
+          if-no-files-found: ignore
+
+  sbom:
+    name: 3 · SBOM
+    needs: securite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: spdx-json
+          artifact-name: sbom.spdx.json
+
+  deploiement-dev:
+    name: 4 · Déploiement dev (change sets)
+    if: github.event_name != 'pull_request'
+    needs: sbom
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+      - run: |
+          echo "| Stack | Résultat |" >> "$GITHUB_STEP_SUMMARY"; echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          scripts/deployer.sh dev
+
+  tests-dev:
+    name: 5 · Tests dev (configuration et mesures)
+    needs: deploiement-dev
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+      - run: tests/run.sh dev
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tests-dev
+          path: tests/resultats-dev.md
+
+  deploiement-prod:
+    name: 6 · Validation manuelle puis prod
+    needs: tests-dev
+    runs-on: ubuntu-latest
+    environment: prod
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+      - run: |
+          echo "| Stack | Résultat |" >> "$GITHUB_STEP_SUMMARY"; echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          scripts/deployer.sh prod
+      - name: Tests prod (configuration ; mesures payantes réservées à dev, ADR 0008)
+        run: SONDES=0 tests/run.sh prod
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tests-prod
+          path: tests/resultats-prod.md
+
+  controles:
+    name: 7 · Contrôles après déploiement et journal
+    needs: [tests-dev, deploiement-prod]
+    if: always() && needs.tests-dev.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: Dérive des stacks et indicateurs DORA
+        env:
+          RESULTAT_PROD: ${{ needs.deploiement-prod.result }}
+        run: scripts/controles.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: journal
+          path: docs/journal-pipeline.md

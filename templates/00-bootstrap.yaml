@@ -1,0 +1,283 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  SatomCloudNetwork - socle de deploiement (TP final) : federation OIDC GitHub, role de deploiement
+  de la pipeline et role d'execution CloudFormation, au moindre privilege. Deploye une seule fois depuis CloudShell, stack socle-satom-TM (hors du perimetre satom-*-TM de la pipeline).
+
+Metadata:
+  Version: "1.0"
+  Sprint: "00"
+
+Parameters:
+  DepotGithub:
+    Type: String
+    Default: Satom-IT-Learning-Solutions/satom-leman-portail-thomas
+    Description: Depot autorise a deployer (organisation/nom)
+    AllowedPattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+  CreerFournisseurOidc:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "false"
+    Description: >-
+      true seulement si aucun fournisseur token.actions.githubusercontent.com n'existe dans le compte
+      (compte partage : un seul fournisseur par URL, on reutilise celui qui existe).
+
+Conditions:
+  CreerOidc: !Equals [!Ref CreerFournisseurOidc, "true"]
+
+Resources:
+  FournisseurOidcGithub:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreerOidc
+    DeletionPolicy: Retain          # partage par le compte : jamais supprime avec cette stack
+    UpdateReplacePolicy: Retain
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+      ThumbprintList:
+        - 6938fd4d98bab03faadb97b34396831e3780aea1
+        - 1c58a3a8518e8759bf075b76b750d4f2df264fcd
+      Tags:
+        - Key: Name
+          Value: oidc-github-TM
+
+  # Role pris par GitHub Actions (OIDC) : pilote CloudFormation, ne cree rien lui-meme
+  RoleDeploiementGithub:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: satom-github-deploy-TM
+      Description: Role de la pipeline GitHub (OIDC) - change sets et tests en lecture seule
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+              StringLike:
+                token.actions.githubusercontent.com:sub: !Sub repo:${DepotGithub}:*
+      Policies:
+        - PolicyName: pilotage-cloudformation
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: StacksDuProjet
+                Effect: Allow
+                Action:
+                  - cloudformation:CreateChangeSet
+                  - cloudformation:DescribeChangeSet
+                  - cloudformation:ExecuteChangeSet
+                  - cloudformation:DeleteChangeSet
+                  - cloudformation:ListChangeSets
+                  - cloudformation:DescribeStacks
+                  - cloudformation:DescribeStackEvents
+                  - cloudformation:DescribeStackResources
+                  - cloudformation:ListStackResources
+                  - cloudformation:GetTemplate
+                  - cloudformation:DeleteStack
+                  - cloudformation:DetectStackDrift
+                  - cloudformation:DescribeStackDriftDetectionStatus
+                  - cloudformation:DescribeStackResourceDrifts
+                  - cloudformation:ContinueUpdateRollback
+                Resource: !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/satom-*-TM/*
+              - Sid: LectureGlobale
+                Effect: Allow
+                Action:
+                  - cloudformation:ValidateTemplate
+                  - cloudformation:ListStacks
+                  - cloudformation:ListExports
+                Resource: "*"
+              - Sid: PasserLeRoleExecution
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt RoleExecutionCfn.Arn
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: cloudformation.amazonaws.com
+        - PolicyName: tests-lecture-et-reachability
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: LectureReseau
+                Effect: Allow
+                Action:
+                  - ec2:Describe*
+                  - logs:DescribeLogGroups
+                  - kms:DescribeKey
+                  - kms:GetKeyRotationStatus
+                Resource: "*"
+              - Sid: SondesReachabilityAnalyzer
+                Effect: Allow
+                Action:
+                  - ec2:CreateNetworkInterface
+                  - ec2:DeleteNetworkInterface
+                  - ec2:CreateNetworkInsightsPath
+                  - ec2:DeleteNetworkInsightsPath
+                  - ec2:StartNetworkInsightsAnalysis
+                  - ec2:DeleteNetworkInsightsAnalysis
+                  - ec2:CreateTags
+                  - tiros:CreateQuery
+                  - tiros:GetQueryAnswer
+                  - tiros:GetQueryExplanation
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    aws:RequestedRegion: !Ref AWS::Region
+      Tags:
+        - Key: Name
+          Value: satom-github-deploy-TM
+
+  # Role pris par CloudFormation pour creer les ressources des templates
+  RoleExecutionCfn:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: satom-cfn-exec-TM
+      Description: Role d'execution CloudFormation des stacks satom-*-TM
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudformation.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: reseau-sprints-01-03
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReseauVpc
+                Effect: Allow
+                Action:
+                  - ec2:Describe*
+                  - ec2:CreateVpc
+                  - ec2:DeleteVpc
+                  - ec2:ModifyVpcAttribute
+                  - ec2:CreateSubnet
+                  - ec2:DeleteSubnet
+                  - ec2:ModifySubnetAttribute
+                  - ec2:CreateInternetGateway
+                  - ec2:DeleteInternetGateway
+                  - ec2:AttachInternetGateway
+                  - ec2:DetachInternetGateway
+                  - ec2:CreateRouteTable
+                  - ec2:DeleteRouteTable
+                  - ec2:CreateRoute
+                  - ec2:DeleteRoute
+                  - ec2:ReplaceRoute
+                  - ec2:AssociateRouteTable
+                  - ec2:DisassociateRouteTable
+                  - ec2:ReplaceRouteTableAssociation
+                  - ec2:AllocateAddress
+                  - ec2:ReleaseAddress
+                  - ec2:CreateNatGateway
+                  - ec2:DeleteNatGateway
+                  - ec2:CreateNetworkAcl
+                  - ec2:DeleteNetworkAcl
+                  - ec2:CreateNetworkAclEntry
+                  - ec2:DeleteNetworkAclEntry
+                  - ec2:ReplaceNetworkAclEntry
+                  - ec2:ReplaceNetworkAclAssociation
+                  - ec2:CreateSecurityGroup
+                  - ec2:DeleteSecurityGroup
+                  - ec2:AuthorizeSecurityGroupIngress
+                  - ec2:AuthorizeSecurityGroupEgress
+                  - ec2:RevokeSecurityGroupIngress
+                  - ec2:RevokeSecurityGroupEgress
+                  - ec2:UpdateSecurityGroupRuleDescriptionsIngress
+                  - ec2:UpdateSecurityGroupRuleDescriptionsEgress
+                  - ec2:ModifySecurityGroupRules
+                  - ec2:CreateFlowLogs
+                  - ec2:DeleteFlowLogs
+                  - ec2:CreateTags
+                  - ec2:DeleteTags
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    aws:RequestedRegion: !Ref AWS::Region
+              - Sid: JournauxDuProjet
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:DeleteLogGroup
+                  - logs:PutRetentionPolicy
+                  - logs:DeleteRetentionPolicy
+                  - logs:AssociateKmsKey
+                  - logs:DisassociateKmsKey
+                  - logs:TagResource
+                  - logs:UntagResource
+                  - logs:TagLogGroup
+                  - logs:ListTagsForResource
+                  - logs:ListTagsLogGroup
+                Resource:
+                  - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/satom/*
+                  - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/satom/*:*
+              - Sid: LectureJournaux
+                Effect: Allow
+                Action: logs:DescribeLogGroups
+                Resource: "*"
+              - Sid: ClesKmsCreation
+                Effect: Allow
+                Action:
+                  - kms:CreateKey
+                  - kms:TagResource
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    aws:RequestedRegion: !Ref AWS::Region
+                    aws:RequestTag/Equipe: TM
+              - Sid: ClesKmsDuProjet
+                Effect: Allow
+                Action:
+                  - kms:DescribeKey
+                  - kms:GetKeyPolicy
+                  - kms:PutKeyPolicy
+                  - kms:EnableKeyRotation
+                  - kms:GetKeyRotationStatus
+                  - kms:TagResource
+                  - kms:UntagResource
+                  - kms:ListResourceTags
+                  - kms:UpdateKeyDescription
+                  - kms:ScheduleKeyDeletion
+                Resource: !Sub arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/*
+                Condition:
+                  StringEquals:
+                    aws:ResourceTag/Equipe: TM
+              - Sid: RolesDeServiceDuProjet
+                Effect: Allow
+                Action:
+                  - iam:CreateRole
+                  - iam:DeleteRole
+                  - iam:GetRole
+                  - iam:UpdateAssumeRolePolicy
+                  - iam:PutRolePolicy
+                  - iam:GetRolePolicy
+                  - iam:DeleteRolePolicy
+                  - iam:TagRole
+                  - iam:UntagRole
+                  - iam:ListRolePolicies
+                  - iam:ListAttachedRolePolicies
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/satom-flowlogs-*-TM
+              - Sid: PasserRoleFlowLogs
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/satom-flowlogs-*-TM
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: vpc-flow-logs.amazonaws.com
+      Tags:
+        - Key: Name
+          Value: satom-cfn-exec-TM
+
+Outputs:
+  RoleDeploiementGithub:
+    Description: Role a renseigner dans le secret GitHub AWS_ROLE_DEPLOY (ARN, ne pas publier)
+    Value: !GetAtt RoleDeploiementGithub.Arn
+  RoleExecutionCfn:
+    Description: Role d'execution passe a CloudFormation par la pipeline
+    Value: !GetAtt RoleExecutionCfn.Arn
