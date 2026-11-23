@@ -49,6 +49,9 @@ Resources:
       RoleName: satom-github-deploy-TM
       Description: Role de la pipeline GitHub (OIDC) - change sets et tests en lecture seule
       MaxSessionDuration: 3600
+      ManagedPolicyArns:
+        # Reachability Analyzer lit les composants du chemin dans EC2, ELB et Network Firewall (lecture seule)
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonVPCReachabilityAnalyzerFullAccessPolicy
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
