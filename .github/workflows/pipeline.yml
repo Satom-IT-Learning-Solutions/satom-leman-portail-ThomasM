@@ -56,6 +56,10 @@ jobs:
         run: |
           pip install --quiet checkov
           checkov -d templates --framework cloudformation --compact --quiet --skip-download -o cli -o junitxml --output-file-path console,checkov.xml
+      - name: Droits IAM suffisants (gestionnaires CloudFormation et appels de la CLI)
+        run: |
+          pip install --quiet "cfn-lint>=1,<2"
+          set -o pipefail; python3 scripts/verifier-droits.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: cfn-guard (règles du projet)
         run: |
           curl -sSL "https://github.com/aws-cloudformation/cloudformation-guard/releases/download/${CFN_GUARD_VERSION}/cfn-guard-v3-x86_64-ubuntu-latest.tar.gz" | tar xz

@@ -5,7 +5,7 @@ Description: >-
   Deploye depuis CloudShell, stack socle-satom-TM (hors du perimetre satom-*-TM de la pipeline).
 
 Metadata:
-  Version: "2.2"
+  Version: "2.3"
   Sprint: "00"
   Perimetre: droits des sprints 01 a 13
 
@@ -258,6 +258,10 @@ Resources:
                   - ec2:Accept*
                   - ec2:UpdateSecurityGroupRuleDescriptionsIngress
                   - ec2:UpdateSecurityGroupRuleDescriptionsEgress
+                  - ec2:Monitor*        # supervision detaillee des instances (modifiable a la mise a jour)
+                  - ec2:Unmonitor*
+                  - ec2:Assign*
+                  - ec2:Unassign*
                   - ec2:RunInstances
                   - ec2:StartInstances
                   - ec2:StopInstances
@@ -378,6 +382,9 @@ Resources:
                   - kms:GetKeyPolicy
                   - kms:PutKeyPolicy
                   - kms:EnableKeyRotation
+                  - kms:DisableKeyRotation
+                  - kms:EnableKey
+                  - kms:DisableKey
                   - kms:GetKeyRotationStatus
                   - kms:TagResource
                   - kms:UntagResource
@@ -398,6 +405,7 @@ Resources:
                   - iam:DeleteRole
                   - iam:GetRole
                   - iam:UpdateRole
+                  - iam:UpdateRoleDescription
                   - iam:UpdateAssumeRolePolicy
                   - iam:PutRolePolicy
                   - iam:GetRolePolicy

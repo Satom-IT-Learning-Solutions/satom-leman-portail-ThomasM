@@ -1,0 +1,32 @@
+{
+  "_lisez_moi": "Permissions publiées par les gestionnaires CloudFormation mais volontairement non accordées : elles ne servent qu'à des propriétés que les templates n'utilisent pas. Les stacks concernées ont été déployées sans elles (runs du 23.11). Toute entrée s'ajoute par PR, avec sa raison.",
+  "execution": {
+    "autoscaling:DescribeTags": "FlowLog : tags propagés depuis un groupe Auto Scaling, non utilisé",
+    "s3:GetBucketPolicy": "FlowLog et journalisation Network Firewall vers S3 : destination CloudWatch Logs uniquement",
+    "s3:PutBucketPolicy": "idem",
+    "s3:REST.PUT.OBJECT": "LogGroup : export vers S3, non utilisé",
+    "firehose:TagDeliveryStream": "journaux vers Firehose, non utilisé",
+    "ssm:CreateAssociation": "Instance : propriété SsmAssociations, non utilisée",
+    "ssm:DeleteAssociation": "idem",
+    "ssm:DescribeAssociation": "idem",
+    "ssm:ListAssociations": "idem",
+    "vpc-lattice:CreateServiceNetworkVpcEndpointAssociation": "VPCEndpoint de type ServiceNetwork, non utilisé",
+    "vpc-lattice:DescribeServiceNetworkVpcEndpointAssociation": "idem",
+    "vpce:AllowMultiRegion": "VPCEndpoint interrégional, non utilisé",
+    "sts:AssumeRole": "VPCPeeringConnection entre comptes (PeerRoleArn), non utilisé : peering dans le même compte",
+    "iam:PutRolePermissionsBoundary": "PermissionsBoundary, non utilisée",
+    "iam:DeleteRolePermissionsBoundary": "idem",
+    "logs:PutDataProtectionPolicy": "LogGroup DataProtectionPolicy, non utilisée",
+    "logs:GetDataProtectionPolicy": "idem",
+    "logs:DeleteDataProtectionPolicy": "idem",
+    "logs:PutIndexPolicy": "LogGroup FieldIndexPolicies, non utilisées",
+    "logs:DescribeIndexPolicies": "idem",
+    "logs:DeleteIndexPolicy": "idem",
+    "logs:PutBearerTokenAuthentication": "LogGroup BearerTokenAuthenticationEnabled, non utilisé",
+    "logs:PutLogGroupDeletionProtection": "LogGroup DeletionProtectionEnabled, non utilisé : destruction quotidienne",
+    "route53resolver:AssociateFirewallRuleGroupWithService": "FirewallPolicy avec groupes DNS Firewall, non utilisés",
+    "route53resolver:GetFirewallRuleGroup": "idem"
+  },
+  "deploiement": {},
+  "types_sans_schema": {}
+}
