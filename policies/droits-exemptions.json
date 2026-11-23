@@ -25,7 +25,14 @@
     "logs:PutBearerTokenAuthentication": "LogGroup BearerTokenAuthenticationEnabled, non utilisé",
     "logs:PutLogGroupDeletionProtection": "LogGroup DeletionProtectionEnabled, non utilisé : destruction quotidienne",
     "route53resolver:AssociateFirewallRuleGroupWithService": "FirewallPolicy avec groupes DNS Firewall, non utilisés",
-    "route53resolver:GetFirewallRuleGroup": "idem"
+    "route53resolver:GetFirewallRuleGroup": "idem",
+    "elasticfilesystem:DescribeMountTargets": "Lambda : FileSystemConfigs (EFS), non utilisé",
+    "s3files:ListMountTargets": "Lambda : montage de fichiers, non utilisé",
+    "kms:Encrypt": "Lambda : KmsKeyArn (chiffrement des variables d'environnement), non utilisé - aucune variable",
+    "s3:GetObject": "Lambda : code dans S3, non utilisé (ZipFile en ligne)",
+    "s3:GetObjectVersion": "idem",
+    "secretsmanager:ReplicateSecretToRegions": "Secret : ReplicaRegions, non utilisé (une seule région, ADR 0001)",
+    "secretsmanager:RemoveRegionsFromReplication": "idem"
   },
   "deploiement": {},
   "types_sans_schema": {}

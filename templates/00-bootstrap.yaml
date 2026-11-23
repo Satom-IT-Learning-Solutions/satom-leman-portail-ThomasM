@@ -5,7 +5,7 @@ Description: >-
   Deploye depuis CloudShell, stack socle-satom-TM (hors du perimetre satom-*-TM de la pipeline).
 
 Metadata:
-  Version: "2.3"
+  Version: "3.0"
   Sprint: "00"
   Perimetre: droits des sprints 01 a 13
 
@@ -124,6 +124,7 @@ Resources:
                   - logs:ListLogDeliveries      # lecture de la journalisation de Network Firewall (T04.7)
                   - logs:GetLogDelivery
                   - secretsmanager:DescribeSecret   # metadonnees seulement (rotation, tags), jamais la valeur
+                  - secretsmanager:ListSecrets
                   - sns:ListTopics
                   - kms:DescribeKey
                   - kms:GetKeyRotationStatus
@@ -153,6 +154,14 @@ Resources:
                   - ssm:GetParameters
                   - ssm:GetParameter
                 Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/*
+              - Sid: ReferencesDynamiquesDesSecrets
+                # assurance : si CloudFormation resout {{resolve:secretsmanager}} avec l'identite de l'appelant (comme
+                # les parametres SSM) ; a retirer si CloudTrail montre que seul le role d'execution lit (ADR 0013)
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:satom/vpn/*
+                  - !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:satom/cdn/*
               - Sid: SondesReachabilityAnalyzer
                 Effect: Allow
                 Action:
@@ -316,17 +325,9 @@ Resources:
                 Resource: "*"
               - Sid: RessourcesPersonnaliseesLambda
                 Effect: Allow
-                Action:
-                  - lambda:CreateFunction
-                  - lambda:DeleteFunction
-                  - lambda:GetFunction
-                  - lambda:GetFunctionConfiguration
-                  - lambda:UpdateFunctionCode
-                  - lambda:UpdateFunctionConfiguration
-                  - lambda:InvokeFunction
-                  - lambda:TagResource
-                  - lambda:UntagResource
-                  - lambda:ListTags
+                # le gestionnaire lit et ecrit une dizaine de configurations annexes (signature de code, recursion,
+                # concurrence, runtime) : toutes les actions, mais sur les seules fonctions satom-* (ADR 0012)
+                Action: lambda:*
                 Resource: !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:satom-*
         - PolicyName: journaux-cles-roles
           PolicyDocument:
