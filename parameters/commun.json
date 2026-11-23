@@ -3,5 +3,7 @@
   "ActiverPeering": "true",
   "TypeInstance": "t3.micro",
   "CidrCornavin": "192.168.10.0/24",
-  "CidrAgence": "192.168.20.0/24"
+  "CidrAgence": "192.168.20.0/24",
+  "ZonePublique": "leman-finance.example",
+  "ZonePrivee": "prod.leman.internal"
 }

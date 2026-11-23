@@ -55,7 +55,8 @@
     "cognito-idp:GetWebACLForResource": "WebACLAssociation : le gestionnaire appelle l'API du type de ressource associé ; ici un ALB uniquement (elasticloadbalancing:SetWebACL, accordé)",
     "cognito-idp:DescribeUserPoolClient": "Listener/ListenerRule : action authenticate-cognito, non utilisée",
     "payments:GetConnectedAccount": "WebACL : intégration de paiement (règles gérées dédiées), non utilisée",
-    "iam:DescribeOrganization": "action inexistante dans IAM (refusée par cfn-lint W3037) : erreur de la liste publiée par le registre"
+    "iam:DescribeOrganization": "action inexistante dans IAM (refusée par cfn-lint W3037) : erreur de la liste publiée par le registre",
+    "route53-recovery-control-config:DescribeRoutingControl": "HealthCheck de type RECOVERY_CONTROL (ARC), non utilisé : contrôle HTTPS"
   },
   "deploiement": {},
   "types_sans_schema": {}
