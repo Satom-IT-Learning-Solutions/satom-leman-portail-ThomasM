@@ -1,1 +1,5 @@
-{}
+{
+  "IpDev01": "10.1.1.10",
+  "ActiverPeering": "true",
+  "TypeInstance": "t3.micro"
+}

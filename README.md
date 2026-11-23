@@ -12,7 +12,8 @@ Portail de **Groupe Léman Finance SA** reconstruit en *infrastructure as code* 
 | 03 | Security Groups (web, app, administration), NACL publique et privée | `templates/03-securite.yaml` | `tests/03-securite.sh` |
 | 04 | Network Firewall (liste blanche de domaines, alertes journalisées), NAT dédiée, routage symétrique | `templates/04-parefeu.yaml` | `tests/04-parefeu.sh` |
 | 04 | Instances web-01, web-02, app-01 administrées par SSM (sans SSH), endpoints SSM privés | `templates/05-calcul.yaml` | `tests/05-calcul.sh` |
-| 05 à 13 | Peering, TGW, VPN, Direct Connect, ALB, Route 53, CloudFront, supervision, automatisation | à venir | — |
+| 05 | Peering dev → prod, routes vers le seul VPC pair, dev-01 limité à app-01:8080, contrôle des chevauchements de plages | `templates/commun/01-peering.yaml`, `scripts/verifier-cidr.sh` | `tests/commun/01-peering.sh` |
+| 06 à 13 | TGW, VPN, Direct Connect, ALB, Route 53, CloudFront, supervision, automatisation | à venir | — |
 
 ## Plan d'adressage
 
