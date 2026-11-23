@@ -5,7 +5,7 @@ Description: >-
   Deploye depuis CloudShell, stack socle-satom-TM (hors du perimetre satom-*-TM de la pipeline).
 
 Metadata:
-  Version: "2.1"
+  Version: "2.2"
   Sprint: "00"
   Perimetre: droits des sprints 01 a 13
 
@@ -239,6 +239,8 @@ Resources:
                 Action:
                   - ec2:Describe*
                   - ec2:Get*
+                  - ec2:Search*         # SearchTransitGatewayRoutes : lu par CloudFormation pour creer une route du TGW
+                  - ec2:Export*
                   - ec2:Create*
                   - ec2:Delete*
                   - ec2:Modify*
