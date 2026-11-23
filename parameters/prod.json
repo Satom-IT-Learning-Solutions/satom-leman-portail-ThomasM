@@ -2,6 +2,8 @@
   "Environnement": "prod",
   "CidrVpc": "10.0.0.0/16",
   "RetentionJournaux": "365",
-  "ActiverNat": "true",
-  "CidrCornavin": "192.168.10.0/24"
+  "ActiverNat": "false",
+  "CidrCornavin": "192.168.10.0/24",
+  "DomainesAutorises": ".eu-north-1.amazonaws.com",
+  "TypeInstance": "t3.micro"
 }

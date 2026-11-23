@@ -10,7 +10,9 @@ Portail de **Groupe Léman Finance SA** reconstruit en *infrastructure as code* 
 | 01 | VPC, 4 sous-réseaux sur 2 zones, journaux de flux chiffrés (KMS, 1 an) | `templates/01-vpc.yaml` | `tests/01-vpc.sh` |
 | 02 | Internet Gateway, NAT Gateway, tables de routage | `templates/02-routage.yaml` | `tests/02-routage.sh` |
 | 03 | Security Groups (web, app, administration), NACL publique et privée | `templates/03-securite.yaml` | `tests/03-securite.sh` |
-| 04 à 13 | Network Firewall, peering, TGW, VPN, Direct Connect, ALB, Route 53, CloudFront, supervision, automatisation | à venir | — |
+| 04 | Network Firewall (liste blanche de domaines, alertes journalisées), NAT dédiée, routage symétrique | `templates/04-parefeu.yaml` | `tests/04-parefeu.sh` |
+| 04 | Instances web-01, web-02, app-01 administrées par SSM (sans SSH), endpoints SSM privés | `templates/05-calcul.yaml` | `tests/05-calcul.sh` |
+| 05 à 13 | Peering, TGW, VPN, Direct Connect, ALB, Route 53, CloudFront, supervision, automatisation | à venir | — |
 
 ## Plan d'adressage
 
@@ -18,6 +20,8 @@ Portail de **Groupe Léman Finance SA** reconstruit en *infrastructure as code* 
 |---|---|---|---|---|---|---|
 | prod | 10.0.0.0/16 | 10.0.1.0/24 | 10.0.2.0/24 | 10.0.3.0/24 | 10.0.5.0/24 | 10.0.6.0/24 |
 | dev | 10.1.0.0/16 | 10.1.1.0/24 | 10.1.2.0/24 | 10.1.3.0/24 | 10.1.5.0/24 | 10.1.6.0/24 |
+
+10.x.4.0/24 (sprint 04) : 10.x.4.0/28 pare-feu, 10.x.4.16/28 NAT dédiée. Les numéros des templates suivent l'ordre de déploiement, pas celui des sprints.
 
 Région **eu-north-1** (ADR 0001). Stacks : `satom-<env>-<couche>-TM` (par exemple `satom-dev-vpc-TM`), reliées par exports (ADR 0003). Tags posés sur chaque stack et propagés : `Projet=SatomCloudNetwork`, `Equipe=TM`, `Environnement`, `Module`.
 

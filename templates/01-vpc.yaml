@@ -3,7 +3,7 @@ Description: >-
   SatomCloudNetwork - sprint 01 : VPC, quatre sous-reseaux sur deux zones et journaux de flux chiffres (nLPD).
 
 Metadata:
-  Version: "1.0"
+  Version: "1.1"
   Sprint: "01"
 
 Parameters:
@@ -122,7 +122,10 @@ Resources:
             Resource: "*"
             Condition:
               ArnLike:
-                kms:EncryptionContext:aws:logs:arn: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/satom/${Environnement}/vpc-TM/flux
+                # sprint 04 : la cle chiffre tous les journaux de l'environnement (flux, pare-feu, puis ALB et WAF)
+                kms:EncryptionContext:aws:logs:arn:
+                  - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/satom/${Environnement}/*
+                  - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/vendedlogs/satom/${Environnement}/*
       Tags:
         - Key: Name
           Value: !Sub kms-journaux-${Environnement}-TM
@@ -227,3 +230,8 @@ Outputs:
     Value: !Select [6, !Cidr [!Ref CidrVpc, 8, 8]]
     Export:
       Name: !Sub ${AWS::StackName}-CidrPrive1b
+  CleJournauxArn:
+    Description: Cle KMS des journaux de l'environnement (reutilisee par les sprints suivants)
+    Value: !GetAtt CleJournaux.Arn
+    Export:
+      Name: !Sub ${AWS::StackName}-CleJournauxArn
