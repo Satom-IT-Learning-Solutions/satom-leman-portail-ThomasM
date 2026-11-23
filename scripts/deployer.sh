@@ -17,6 +17,10 @@ ROLE_EXEC="arn:aws:iam::${COMPTE}:role/satom-cfn-exec-TM"
 REF=${GITHUB_SHA:-local}; REF=${REF:0:7}
 RESUME=${GITHUB_STEP_SUMMARY:-/dev/null}
 SUPP=${PARAMS_SUPP:-}; [ -n "$SUPP" ] || SUPP='{}'
+# liste de préfixes gérée de CloudFront (origine), dont l'ID dépend de la région : lue ici, jamais écrite en dur (sprint 09)
+PL_CF=$(aws ec2 describe-managed-prefix-lists --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing \
+          --query 'PrefixLists[0].PrefixListId' --output text 2>/dev/null || true)
+[[ $PL_CF == pl-* ]] && SUPP=$(jq -c --arg p "$PL_CF" '. + {ListePrefixesCloudFront: $p}' <<<"$SUPP")
 masque() { sed -E 's/[0-9]{12}/<compte>/g'; }
 
 for T in "${TEMPLATES[@]}"; do

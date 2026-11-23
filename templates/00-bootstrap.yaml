@@ -278,6 +278,7 @@ Resources:
                   - network-firewall:*
                   - elasticloadbalancing:*
                   - wafv2:*
+                  - firehose:ListDeliveryStreams    # lu par le gestionnaire de journalisation WAF (lecture seule)
                   - ssm:GetParameters
                   - ssm:GetParameter
                 Resource: "*"
