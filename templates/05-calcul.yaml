@@ -179,7 +179,10 @@ Resources:
             a{color:#0b3d5c}
             FIN
             cat > /usr/share/nginx/html/static/logo.svg <<'FIN'
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Groupe Leman Finance"><circle cx="24" cy="24" r="22" fill="#fff"/><path d="M8 30c6-6 10-6 16 0s10 6 16 0" stroke="#0b3d5c" stroke-width="4" fill="none"/></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Groupe Leman Finance">
+            <circle cx="24" cy="24" r="22" fill="#fff"/>
+            <path d="M8 30c6-6 10-6 16 0s10 6 16 0" stroke="#0b3d5c" stroke-width="4" fill="none"/>
+            </svg>
             FIN
             # ressources statiques : mises en cache 1 jour (CloudFront, comportement /static/*)
             cat > /etc/nginx/default.d/statique.conf <<'FIN'
