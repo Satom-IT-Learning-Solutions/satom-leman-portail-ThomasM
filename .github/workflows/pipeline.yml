@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install --quiet "cfn-lint>=1,<2" yamllint actionlint-py
+      - run: pip install --quiet "cfn-lint==1.61.0" yamllint actionlint-py
       - name: cfn-lint (templates CloudFormation)
         run: cfn-lint templates/*.yaml templates/commun/*.yaml
       - name: yamllint
@@ -64,7 +64,7 @@ jobs:
           checkov -d templates --framework cloudformation --compact --quiet --skip-download -o cli -o junitxml --output-file-path console,checkov.xml
       - name: Droits IAM suffisants (gestionnaires CloudFormation et appels de la CLI)
         run: |
-          pip install --quiet "cfn-lint>=1,<2"
+          pip install --quiet "cfn-lint==1.61.0"
           set -o pipefail; python3 scripts/verifier-droits.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: cfn-guard (règles du projet)
         run: |
@@ -96,7 +96,7 @@ jobs:
           python-version: "3.12"
       - name: Tests unitaires et couverture
         run: |
-          pip install --quiet "cfn-lint>=1,<2" pytest pytest-cov
+          pip install --quiet "cfn-lint==1.61.0" pytest pytest-cov
           python -m pytest -q tests/unitaires --cov=scripts --cov-report=xml:coverage.xml --junitxml=tests-unitaires.xml
       - name: Serveur SonarQube Community éphémère
         run: |
