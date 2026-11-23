@@ -12,6 +12,10 @@ sortie_de() { aws cloudformation describe-stacks --stack-name "satom-$1-$2-TM" \
                --query "Stacks[0].Outputs[?OutputKey=='$3'].OutputValue | [0]" --output text 2>/dev/null; }   # env, couche, clé
 instance() { aws ec2 describe-instances --filters "Name=tag:Name,Values=$1" Name=instance-state-name,Values=running \
                --query 'Reservations[0].Instances[0].InstanceId' --output text; }                            # nom → ID
+cible_route() {   # table de routage, destination → cible de la route (vpce-, igw-, nat-...) ou None
+  aws ec2 describe-route-tables --route-table-ids "$1" --output json \
+    | jq -r --arg d "$2" '[.RouteTables[0].Routes[] | select(.DestinationCidrBlock==$d) | (.VpcEndpointId // .GatewayId // .NatGatewayId // .TransitGatewayId // .VpcPeeringConnectionId // .NetworkInterfaceId)][0] // "None"'
+}
 attendre_ssm() {  # ID d'instance : attend qu'elle soit joignable par SSM (agent en ligne), 5 minutes au plus
   for _ in $(seq 1 30); do
     [ "$(aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$1" --query 'InstanceInformationList[0].PingStatus' --output text 2>/dev/null)" = Online ] && return 0
@@ -21,7 +25,7 @@ sur_instance() {  # ID d'instance, commandes shell → sortie standard (SSM Run 
   local c s
   c=$(aws ssm send-command --instance-ids "$1" --document-name AWS-RunShellScript --timeout-seconds 120 \
         --parameters "$(jq -nc --arg s "$2" '{commands:[$s]}')" --query Command.CommandId --output text) || return 1
-  for _ in $(seq 1 40); do
+  for _ in $(seq 1 120); do     # 6 minutes au plus : une commande peut attendre la fin des donnees utilisateur
     s=$(aws ssm get-command-invocation --command-id "$c" --instance-id "$1" --query Status --output text 2>/dev/null)
     case "$s" in Success|Failed|TimedOut|Cancelled) break ;; esac; sleep 3; done
   aws ssm get-command-invocation --command-id "$c" --instance-id "$1" --query StandardOutputContent --output text | tr -d '\r' | sed -e 's/[[:space:]]*$//'

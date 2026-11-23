@@ -1,0 +1,268 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  SatomCloudNetwork - sprint 04 : AWS Network Firewall (liste blanche de domaines) entre les sous-reseaux prives
+  et une NAT dediee. Chemin sortant : prive -> pare-feu -> NAT -> Internet Gateway.
+
+Metadata:
+  Version: "1.0"
+  Sprint: "04"
+  # Plage reservee 10.x.4.0/24 (ADR 0002) decoupee en /28 :
+  #   10.x.4.0/28  pare-feu (point de terminaison Network Firewall)
+  #   10.x.4.16/28 NAT dediee (seul sous-reseau avec une route vers l'Internet Gateway pour le trafic sortant prive)
+  # Une seule zone (1a) pour le pare-feu et la NAT : economie assumee, comme la NAT du sprint 02 (ADR 0006, ADR 0009).
+
+Parameters:
+  Environnement:
+    Type: String
+    AllowedValues: [dev, prod]
+  CidrVpc:
+    Type: String
+    AllowedPattern: ^10\.[0-9]{1,3}\.0\.0/16$
+  RetentionJournaux:
+    Type: Number
+    Default: 365
+    AllowedValues: [365, 731]
+  DomainesAutorises:
+    Type: CommaDelimitedList
+    Default: .eu-north-1.amazonaws.com
+    Description: >-
+      Liste blanche (SNI TLS et Host HTTP). Un point initial couvre les sous-domaines. Les depots Amazon Linux 2023
+      sont des compartiments S3 regionaux (*.s3.dualstack.eu-north-1.amazonaws.com).
+
+Resources:
+  # ====================== Sous-reseaux ======================
+  # /28 numero 64 et 65 d'un /16 = 10.x.4.0/28 et 10.x.4.16/28
+  SubParefeu1a:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-VpcId
+      CidrBlock: !Select [64, !Cidr [!Ref CidrVpc, 66, 4]]
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub sub-parefeu-1a-${Environnement}-TM
+
+  SubNat1a:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-VpcId
+      CidrBlock: !Select [65, !Cidr [!Ref CidrVpc, 66, 4]]
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub sub-nat-1a-${Environnement}-TM
+
+  # ====================== Regles et politique ======================
+  RgDomaines:
+    Type: AWS::NetworkFirewall::RuleGroup
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_345
+            comment: Chiffrement par cle geree AWS ; la liste blanche ne contient aucune donnee personnelle (ADR 0009)
+    Properties:
+      RuleGroupName: !Sub domaines-${Environnement}-leman-TM
+      Type: STATEFUL
+      Capacity: 100
+      Description: Liste blanche des domaines joignables depuis les sous-reseaux prives
+      RuleGroup:
+        RuleVariables:
+          IPSets:
+            HOME_NET:
+              Definition: [!Ref CidrVpc]
+        RulesSource:
+          RulesSourceList:
+            GeneratedRulesType: ALLOWLIST
+            TargetTypes: [TLS_SNI, HTTP_HOST]
+            Targets: !Ref DomainesAutorises
+      Tags:
+        - Key: Name
+          Value: !Sub rg-domaines-${Environnement}-TM
+
+  Politique:
+    Type: AWS::NetworkFirewall::FirewallPolicy
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_346
+            comment: Chiffrement par cle geree AWS (ADR 0009)
+    Properties:
+      FirewallPolicyName: !Sub politique-${Environnement}-leman-TM
+      Description: Tout le trafic passe par le moteur avec etat, qui applique la liste blanche
+      FirewallPolicy:
+        StatelessDefaultActions: [aws:forward_to_sfe]
+        StatelessFragmentDefaultActions: [aws:forward_to_sfe]
+        StatefulRuleGroupReferences:
+          - ResourceArn: !GetAtt RgDomaines.RuleGroupArn
+      Tags:
+        - Key: Name
+          Value: !Sub politique-${Environnement}-TM
+
+  Parefeu:
+    Type: AWS::NetworkFirewall::Firewall
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_344
+            comment: Protection contre la suppression desactivee - l'environnement est detruit chaque soir et reconstruit (mesure du RTO)
+          - id: CKV_AWS_345
+            comment: Chiffrement par cle geree AWS (ADR 0009)
+    Properties:
+      FirewallName: !Sub pf-${Environnement}-leman-TM
+      Description: Filtrage sortant des sous-reseaux prives (liste blanche de domaines)
+      FirewallPolicyArn: !GetAtt Politique.FirewallPolicyArn
+      VpcId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-VpcId
+      SubnetMappings:
+        - SubnetId: !Ref SubParefeu1a
+      DeleteProtection: false
+      SubnetChangeProtection: false
+      FirewallPolicyChangeProtection: false
+      Tags:
+        - Key: Name
+          Value: !Sub pf-${Environnement}-leman-TM
+
+  # ====================== Journaux d'alerte (trafic refuse) ======================
+  JournauxAlertes:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /aws/vendedlogs/satom/${Environnement}/parefeu-TM/alertes
+      RetentionInDays: !Ref RetentionJournaux
+      KmsKeyId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-CleJournauxArn
+      Tags:
+        - Key: Name
+          Value: !Sub lg-parefeu-${Environnement}-TM
+
+  Journalisation:
+    Type: AWS::NetworkFirewall::LoggingConfiguration
+    Properties:
+      FirewallArn: !GetAtt Parefeu.FirewallArn
+      LoggingConfiguration:
+        LogDestinationConfigs:
+          - LogType: ALERT
+            LogDestinationType: CloudWatchLogs
+            LogDestination:
+              logGroup: !Ref JournauxAlertes
+
+  # ====================== NAT dediee ======================
+  EipNat:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: !Sub eip-nat-pf-${Environnement}-TM
+
+  Nat:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId: !GetAtt EipNat.AllocationId
+      SubnetId: !Ref SubNat1a
+      Tags:
+        - Key: Name
+          Value: !Sub nat-pf-${Environnement}-leman-TM
+
+  # ====================== Routage ======================
+  # Pare-feu -> NAT
+  RtParefeu:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-VpcId
+      Tags:
+        - Key: Name
+          Value: !Sub rt-parefeu-${Environnement}-TM
+  RouteParefeuVersNat:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref RtParefeu
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref Nat
+  AssocParefeu1a:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref RtParefeu
+      SubnetId: !Ref SubParefeu1a
+
+  # NAT -> Internet Gateway ; retour vers les sous-reseaux prives par le pare-feu (trafic symetrique)
+  RtNat:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-VpcId
+      Tags:
+        - Key: Name
+          Value: !Sub rt-nat-${Environnement}-TM
+  RouteNatVersIgw:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref RtNat
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !ImportValue
+        Fn::Sub: satom-${Environnement}-routage-TM-InternetGatewayId
+  RouteNatRetourPrive1a:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref RtNat
+      DestinationCidrBlock: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-CidrPrive1a
+      VpcEndpointId: !Select [1, !Split [":", !Select [0, !GetAtt Parefeu.EndpointIds]]]
+  RouteNatRetourPrive1b:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref RtNat
+      DestinationCidrBlock: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-CidrPrive1b
+      VpcEndpointId: !Select [1, !Split [":", !Select [0, !GetAtt Parefeu.EndpointIds]]]
+  AssocNat1a:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref RtNat
+      SubnetId: !Ref SubNat1a
+
+  # Prive -> pare-feu (table creee au sprint 02, dont la route par defaut vers la NAT est retiree : ActiverNat=false)
+  RouteDefautPrivee:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !ImportValue
+        Fn::Sub: satom-${Environnement}-routage-TM-RtPrive
+      DestinationCidrBlock: 0.0.0.0/0
+      VpcEndpointId: !Select [1, !Split [":", !Select [0, !GetAtt Parefeu.EndpointIds]]]
+
+Outputs:
+  ParefeuArn:
+    Value: !GetAtt Parefeu.FirewallArn
+    Export:
+      Name: !Sub ${AWS::StackName}-ParefeuArn
+  PointParefeu:
+    Description: Point de terminaison du pare-feu (vpce-...)
+    Value: !Select [1, !Split [":", !Select [0, !GetAtt Parefeu.EndpointIds]]]
+    Export:
+      Name: !Sub ${AWS::StackName}-PointParefeu
+  NatGatewayId:
+    Value: !Ref Nat
+    Export:
+      Name: !Sub ${AWS::StackName}-NatGatewayId
+  SubParefeu1a:
+    Value: !Ref SubParefeu1a
+    Export:
+      Name: !Sub ${AWS::StackName}-SubParefeu1a
+  SubNat1a:
+    Value: !Ref SubNat1a
+    Export:
+      Name: !Sub ${AWS::StackName}-SubNat1a
+  RtNat:
+    Value: !Ref RtNat
+    Export:
+      Name: !Sub ${AWS::StackName}-RtNat
+  JournauxAlertes:
+    Value: !Ref JournauxAlertes
+    Export:
+      Name: !Sub ${AWS::StackName}-JournauxAlertes

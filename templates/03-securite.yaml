@@ -4,7 +4,7 @@ Description: >-
   selon la matrice des flux du module 3, etendue aux deux zones et a la sortie par la NAT.
 
 Metadata:
-  Version: "1.1"
+  Version: "1.2"
   Sprint: "03"
 
 Parameters:
@@ -305,6 +305,28 @@ Resources:
     Type: AWS::EC2::NetworkAclEntry
     Properties: {NetworkAclId: !Ref NaclPrivee, RuleNumber: 130, Egress: false, Protocol: 6, RuleAction: allow, CidrBlock: 0.0.0.0/0, PortRange: {From: 3390, To: 65535}}
 
+  # Sprint 04 : instances dans les deux sous-reseaux prives (endpoints SSM en 1a, web-02 en 1b appelle app-01 en 1a)
+  PrvIn140HttpsVpc:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref NaclPrivee
+      RuleNumber: 140
+      Egress: false
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrVpc"}
+      PortRange: {From: 443, To: 443}
+  PrvIn150AppVpc:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref NaclPrivee
+      RuleNumber: 150
+      Egress: false
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrVpc"}
+      PortRange: {From: 8080, To: 8080}
+
   PrvOut100EphemeresVpc:
     Type: AWS::EC2::NetworkAclEntry
     Properties:
@@ -331,6 +353,17 @@ Resources:
       RuleAction: allow
       CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrVpc"}
       PortRange: {From: 22, To: 22}
+
+  PrvOut140AppVpc:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref NaclPrivee
+      RuleNumber: 140
+      Egress: true
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrVpc"}
+      PortRange: {From: 8080, To: 8080}
 
   AssocNaclPrive1a:
     Type: AWS::EC2::SubnetNetworkAclAssociation

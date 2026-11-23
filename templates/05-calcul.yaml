@@ -1,0 +1,279 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  SatomCloudNetwork - sprint 04 : serveurs web-01, web-02 et app-01 dans les sous-reseaux prives, administres par
+  SSM Session Manager (aucune cle SSH, aucun port d'administration), endpoints SSM prives.
+
+Metadata:
+  Version: "1.0"
+  Sprint: "04"
+  # Deploye apres 04-parefeu : les donnees utilisateur installent nginx par le chemin prive -> pare-feu -> NAT.
+
+Parameters:
+  Environnement:
+    Type: String
+    AllowedValues: [dev, prod]
+  CidrVpc:
+    Type: String
+    AllowedPattern: ^10\.[0-9]{1,3}\.0\.0/16$
+  TypeInstance:
+    Type: String
+    Default: t3.micro
+    AllowedValues: [t3.micro, t3.small]
+  ImageAmazonLinux:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Resources:
+  # ====================== Identite des instances : SSM seulement ======================
+  RoleInstances:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub satom-instances-${Environnement}-TM
+      Description: Instances du portail - agent SSM (Session Manager, Run Command), aucun autre droit
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Tags:
+        - Key: Name
+          Value: !Sub satom-instances-${Environnement}-TM
+
+  ProfilInstances:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: !Sub satom-instances-${Environnement}-TM
+      Roles: [!Ref RoleInstances]
+
+  # ====================== Endpoints SSM prives (le trafic d'administration ne passe pas par Internet) ======================
+  SgPointsAcces:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub endpoints-${Environnement}-leman-TM
+      GroupDescription: Endpoints d interface SSM - HTTPS depuis le VPC
+      VpcId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: !Ref CidrVpc
+          Description: Agents SSM des instances du VPC
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: !Ref CidrVpc
+          Description: Aucune sortie utile - limitee au VPC
+      Tags:
+        - Key: Name
+          Value: !Sub sg-endpoints-${Environnement}-TM
+
+  PointSsm:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ssm
+      VpcId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-VpcId
+      SubnetIds:
+        - !ImportValue
+          Fn::Sub: satom-${Environnement}-vpc-TM-SubPrive1a
+      SecurityGroupIds: [!Ref SgPointsAcces]
+      PrivateDnsEnabled: true
+  PointSsmMessages:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ssmmessages
+      VpcId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-VpcId
+      SubnetIds:
+        - !ImportValue
+          Fn::Sub: satom-${Environnement}-vpc-TM-SubPrive1a
+      SecurityGroupIds: [!Ref SgPointsAcces]
+      PrivateDnsEnabled: true
+  PointEc2Messages:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ec2messages
+      VpcId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-VpcId
+      SubnetIds:
+        - !ImportValue
+          Fn::Sub: satom-${Environnement}-vpc-TM-SubPrive1a
+      SecurityGroupIds: [!Ref SgPointsAcces]
+      PrivateDnsEnabled: true
+
+  # ====================== Modeles de lancement ======================
+  # IMDSv2 obligatoire, tags lisibles par les metadonnees (nom affiche par la page), disque chiffre, aucune cle SSH
+  ModeleWeb:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: !Sub lt-web-${Environnement}-TM
+      LaunchTemplateData:
+        ImageId: !Ref ImageAmazonLinux
+        InstanceType: !Ref TypeInstance
+        IamInstanceProfile:
+          Arn: !GetAtt ProfilInstances.Arn
+        SecurityGroupIds:
+          - !ImportValue
+            Fn::Sub: satom-${Environnement}-securite-TM-SgWeb
+        EbsOptimized: true
+        Monitoring:
+          Enabled: true
+        MetadataOptions:
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+          InstanceMetadataTags: enabled
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              VolumeSize: 8
+              VolumeType: gp3
+              Encrypted: true
+              DeleteOnTermination: true
+        TagSpecifications:
+          - ResourceType: volume
+            Tags:
+              - {Key: Projet, Value: SatomCloudNetwork}
+              - {Key: Equipe, Value: TM}
+              - {Key: Environnement, Value: !Ref Environnement}
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            # Portail des conseillers : nginx, page d'accueil et /sante pour les controles de l'ALB (sprint 09)
+            for i in $(seq 1 30); do dnf -y -q install nginx && break; echo "depots injoignables (essai $i)"; sleep 20; done
+            JETON=$(curl -s -X PUT -H "X-aws-ec2-metadata-token-ttl-seconds: 300" http://169.254.169.254/latest/api/token)
+            NOM=$(curl -s -H "X-aws-ec2-metadata-token: $JETON" http://169.254.169.254/latest/meta-data/tags/instance/Name)
+            cat > /usr/share/nginx/html/index.html <<FIN
+            <!doctype html>
+            <html lang="fr"><head><meta charset="utf-8"><title>Portail des conseillers - Groupe Leman Finance</title></head>
+            <body><h1>Portail des conseillers</h1><p>Groupe Leman Finance SA - environnement ${Environnement}</p>
+            <p>Servi par : $NOM</p></body></html>
+            FIN
+            echo ok > /usr/share/nginx/html/sante
+            systemctl enable --now nginx
+
+  ModeleApp:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: !Sub lt-app-${Environnement}-TM
+      LaunchTemplateData:
+        ImageId: !Ref ImageAmazonLinux
+        InstanceType: !Ref TypeInstance
+        IamInstanceProfile:
+          Arn: !GetAtt ProfilInstances.Arn
+        SecurityGroupIds:
+          - !ImportValue
+            Fn::Sub: satom-${Environnement}-securite-TM-SgApp
+        EbsOptimized: true
+        Monitoring:
+          Enabled: true
+        MetadataOptions:
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+          InstanceMetadataTags: enabled
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              VolumeSize: 8
+              VolumeType: gp3
+              Encrypted: true
+              DeleteOnTermination: true
+        TagSpecifications:
+          - ResourceType: volume
+            Tags:
+              - {Key: Projet, Value: SatomCloudNetwork}
+              - {Key: Equipe, Value: TM}
+              - {Key: Environnement, Value: !Ref Environnement}
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            # API de demonstration sur 8080 (python3 de l'image, aucun paquet a installer)
+            mkdir -p /opt/app
+            echo '{"service":"app-leman","environnement":"${Environnement}","etat":"ok"}' > /opt/app/sante
+            cat > /etc/systemd/system/app-leman.service <<'FIN'
+            [Unit]
+            Description=API Leman (demonstration)
+            After=network-online.target
+            [Service]
+            ExecStart=/usr/bin/python3 -m http.server 8080 --directory /opt/app
+            DynamicUser=yes
+            Restart=always
+            [Install]
+            WantedBy=multi-user.target
+            FIN
+            systemctl daemon-reload
+            systemctl enable --now app-leman
+
+  # ====================== Instances ======================
+  Web01:
+    Type: AWS::EC2::Instance
+    DependsOn: [PointSsm, PointSsmMessages, PointEc2Messages]
+    Properties:
+      LaunchTemplate:
+        LaunchTemplateId: !Ref ModeleWeb
+        Version: !GetAtt ModeleWeb.LatestVersionNumber
+      SubnetId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-SubPrive1a
+      Tags:
+        - Key: Name
+          Value: !Sub web-01-${Environnement}-TM
+        - Key: Role
+          Value: web
+
+  Web02:
+    Type: AWS::EC2::Instance
+    DependsOn: [PointSsm, PointSsmMessages, PointEc2Messages]
+    Properties:
+      LaunchTemplate:
+        LaunchTemplateId: !Ref ModeleWeb
+        Version: !GetAtt ModeleWeb.LatestVersionNumber
+      SubnetId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-SubPrive1b
+      Tags:
+        - Key: Name
+          Value: !Sub web-02-${Environnement}-TM
+        - Key: Role
+          Value: web
+
+  App01:
+    Type: AWS::EC2::Instance
+    DependsOn: [PointSsm, PointSsmMessages, PointEc2Messages]
+    Properties:
+      LaunchTemplate:
+        LaunchTemplateId: !Ref ModeleApp
+        Version: !GetAtt ModeleApp.LatestVersionNumber
+      SubnetId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-SubPrive1a
+      Tags:
+        - Key: Name
+          Value: !Sub app-01-${Environnement}-TM
+        - Key: Role
+          Value: app
+
+Outputs:
+  Web01:
+    Value: !Ref Web01
+    Export:
+      Name: !Sub ${AWS::StackName}-Web01
+  Web02:
+    Value: !Ref Web02
+    Export:
+      Name: !Sub ${AWS::StackName}-Web02
+  App01:
+    Value: !Ref App01
+    Export:
+      Name: !Sub ${AWS::StackName}-App01
+  App01IpPrivee:
+    Value: !GetAtt App01.PrivateIp
+    Export:
+      Name: !Sub ${AWS::StackName}-App01IpPrivee
+  RoleInstances:
+    Value: !Ref RoleInstances
