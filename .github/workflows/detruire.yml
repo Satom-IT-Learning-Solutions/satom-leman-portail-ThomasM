@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       environnement:
-        description: Environnement à détruire
+        description: Cible à détruire (les stacks communes partent toujours en premier)
         type: choice
-        options: [dev, prod]
-        default: dev
+        options: [dev, prod, commun, tout]
+        default: tout
 
 permissions:
   contents: read
@@ -16,7 +16,7 @@ permissions:
 jobs:
   detruire:
     runs-on: ubuntu-latest
-    environment: ${{ inputs.environnement }}
+    environment: ${{ inputs.environnement == 'dev' && 'dev' || 'prod' }}
     permissions:
       id-token: write
       contents: read

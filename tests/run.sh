@@ -12,8 +12,9 @@ for e in $(aws ec2 describe-network-interfaces --filters "Name=tag:Name,Values=s
              --query 'NetworkInterfaces[].NetworkInterfaceId' --output text); do
   aws ec2 delete-network-interface --network-interface-id "$e" && echo "sonde orpheline supprimée : $e" >&2
 done
-if [ $# -gt 0 ]; then LISTE=("$@"); else LISTE=(01 02 03); fi
-for n in "${LISTE[@]}"; do for f in tests/"$n"-*.sh; do [ -f "$f" ] && bash "$f"; done; done
+if [ "$ENV" = commun ]; then DOSSIER=tests/commun; else DOSSIER=tests; fi
+if [ $# -gt 0 ]; then LISTE=("$@"); else LISTE=(); for f in "$DOSSIER"/[0-9][0-9]-*.sh; do [ -f "$f" ] && LISTE+=("$(basename "$f" | cut -c1-2)"); done; fi
+for n in "${LISTE[@]}"; do for f in "$DOSSIER"/"$n"-*.sh; do [ -f "$f" ] && bash "$f"; done; done
 KO=$(wc -l < "$ECHECS"); rm -f "$ECHECS"
 { echo; echo "**Échecs : $KO**"; } >> "$RAPPORT"; echo "Échecs : $KO" >&2
 [ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat "$RAPPORT" >> "$GITHUB_STEP_SUMMARY"

@@ -1,11 +1,13 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   SatomCloudNetwork - socle de deploiement (TP final) : federation OIDC GitHub, role de deploiement
-  de la pipeline et role d'execution CloudFormation, au moindre privilege. Deploye une seule fois depuis CloudShell, stack socle-satom-TM (hors du perimetre satom-*-TM de la pipeline).
+  de la pipeline et role d'execution CloudFormation, au moindre privilege par service et par region.
+  Deploye depuis CloudShell, stack socle-satom-TM (hors du perimetre satom-*-TM de la pipeline).
 
 Metadata:
-  Version: "1.0"
+  Version: "2.0"
   Sprint: "00"
+  Perimetre: droits des sprints 01 a 13
 
 Parameters:
   DepotGithub:
@@ -42,12 +44,15 @@ Resources:
         - Key: Name
           Value: oidc-github-TM
 
-  # Role pris par GitHub Actions (OIDC) : pilote CloudFormation, ne cree rien lui-meme
+  # =====================================================================================
+  # Role pris par GitHub Actions (OIDC) : pilote CloudFormation, ne cree rien lui-meme ;
+  # lecture et commandes de test (SSM) pour les preuves
+  # =====================================================================================
   RoleDeploiementGithub:
     Type: AWS::IAM::Role
     Properties:
       RoleName: satom-github-deploy-TM
-      Description: Role de la pipeline GitHub (OIDC) - change sets et tests en lecture seule
+      Description: Role de la pipeline GitHub (OIDC) - change sets, tests et preuves
       MaxSessionDuration: 3600
       ManagedPolicyArns:
         # Reachability Analyzer lit les composants du chemin dans EC2, ELB et Network Firewall (lecture seule)
@@ -105,17 +110,36 @@ Resources:
                 Condition:
                   StringEquals:
                     iam:PassedToService: cloudformation.amazonaws.com
-        - PolicyName: tests-lecture-et-reachability
+        - PolicyName: tests-et-preuves
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
-              - Sid: LectureReseau
+              - Sid: LectureServices
                 Effect: Allow
                 Action:
                   - ec2:Describe*
                   - logs:DescribeLogGroups
                   - kms:DescribeKey
                   - kms:GetKeyRotationStatus
+                  - network-firewall:Describe*
+                  - network-firewall:List*
+                  - elasticloadbalancing:Describe*
+                  - route53:Get*
+                  - route53:List*
+                  - route53:TestDNSAnswer
+                  - cloudfront:Get*
+                  - cloudfront:List*
+                  - wafv2:Get*
+                  - wafv2:List*
+                  - cloudwatch:Describe*
+                  - cloudwatch:Get*
+                  - cloudwatch:List*
+                  - sns:GetTopicAttributes
+                  - sns:ListSubscriptionsByTopic
+                  - ssm:DescribeInstanceInformation
+                  - ssm:GetCommandInvocation
+                  - ssm:ListCommandInvocations
+                  - ssm:ListCommands
                 Resource: "*"
               - Sid: SondesReachabilityAnalyzer
                 Effect: Allow
@@ -134,13 +158,52 @@ Resources:
                 Condition:
                   StringEquals:
                     aws:RequestedRegion: !Ref AWS::Region
+              - Sid: CommandesDeTestSurLesInstancesDuProjet
+                Effect: Allow
+                Action: ssm:SendCommand
+                Resource: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*
+                Condition:
+                  StringEquals:
+                    ssm:resourceTag/Equipe: TM
+              - Sid: DocumentDeCommande
+                Effect: Allow
+                Action: ssm:SendCommand
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript
+              - Sid: JournauxDuProjet
+                Effect: Allow
+                Action:
+                  - logs:FilterLogEvents
+                  - logs:StartQuery
+                  - logs:GetQueryResults
+                Resource: "*"
+              - Sid: PreuvesAlarmesEtCache
+                Effect: Allow
+                Action:
+                  - cloudwatch:SetAlarmState
+                  - cloudfront:CreateInvalidation
+                Resource:
+                  - !Sub arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:satom-*
+                  - !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/*
       Tags:
         - Key: Name
           Value: satom-github-deploy-TM
 
-  # Role pris par CloudFormation pour creer les ressources des templates
+  # =====================================================================================
+  # Role pris par CloudFormation pour creer les ressources des templates (sprints 01 a 13)
+  # =====================================================================================
   RoleExecutionCfn:
     Type: AWS::IAM::Role
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_111
+            comment: >-
+              Les actions de creation EC2, ELB, WAF, Route 53 et CloudFront n'acceptent pas de restriction par ressource
+              avant que la ressource existe : elles sont limitees a la region et au role d'execution (ADR 0007).
+          - id: CKV_AWS_109
+            comment: >-
+              iam:CreateServiceLinkedRole est limite par condition aux services du projet ; les roles IAM sont limites
+              a satom-*-TM, sans jamais pouvoir toucher aux roles de la pipeline (refus explicite).
     Properties:
       RoleName: satom-cfn-exec-TM
       Description: Role d'execution CloudFormation des stacks satom-*-TM
@@ -155,59 +218,102 @@ Resources:
               StringEquals:
                 aws:SourceAccount: !Ref AWS::AccountId
       Policies:
-        - PolicyName: reseau-sprints-01-03
+        - PolicyName: reseau-calcul-securite
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
-              - Sid: ReseauVpc
+              - Sid: Ec2EtReseauDansLaRegion
                 Effect: Allow
                 Action:
                   - ec2:Describe*
-                  - ec2:CreateVpc
-                  - ec2:DeleteVpc
-                  - ec2:ModifyVpcAttribute
-                  - ec2:CreateSubnet
-                  - ec2:DeleteSubnet
-                  - ec2:ModifySubnetAttribute
-                  - ec2:CreateInternetGateway
-                  - ec2:DeleteInternetGateway
-                  - ec2:AttachInternetGateway
-                  - ec2:DetachInternetGateway
-                  - ec2:CreateRouteTable
-                  - ec2:DeleteRouteTable
-                  - ec2:CreateRoute
-                  - ec2:DeleteRoute
-                  - ec2:ReplaceRoute
-                  - ec2:AssociateRouteTable
-                  - ec2:DisassociateRouteTable
-                  - ec2:ReplaceRouteTableAssociation
-                  - ec2:AllocateAddress
-                  - ec2:ReleaseAddress
-                  - ec2:CreateNatGateway
-                  - ec2:DeleteNatGateway
-                  - ec2:CreateNetworkAcl
-                  - ec2:DeleteNetworkAcl
-                  - ec2:CreateNetworkAclEntry
-                  - ec2:DeleteNetworkAclEntry
-                  - ec2:ReplaceNetworkAclEntry
-                  - ec2:ReplaceNetworkAclAssociation
-                  - ec2:CreateSecurityGroup
-                  - ec2:DeleteSecurityGroup
-                  - ec2:AuthorizeSecurityGroupIngress
-                  - ec2:AuthorizeSecurityGroupEgress
-                  - ec2:RevokeSecurityGroupIngress
-                  - ec2:RevokeSecurityGroupEgress
+                  - ec2:Get*
+                  - ec2:Create*
+                  - ec2:Delete*
+                  - ec2:Modify*
+                  - ec2:Associate*
+                  - ec2:Disassociate*
+                  - ec2:Attach*
+                  - ec2:Detach*
+                  - ec2:Replace*
+                  - ec2:Authorize*
+                  - ec2:Revoke*
+                  - ec2:Allocate*
+                  - ec2:Release*
+                  - ec2:Enable*
+                  - ec2:Disable*
+                  - ec2:Accept*
                   - ec2:UpdateSecurityGroupRuleDescriptionsIngress
                   - ec2:UpdateSecurityGroupRuleDescriptionsEgress
-                  - ec2:ModifySecurityGroupRules
-                  - ec2:CreateFlowLogs
-                  - ec2:DeleteFlowLogs
-                  - ec2:CreateTags
-                  - ec2:DeleteTags
+                  - ec2:RunInstances
+                  - ec2:StartInstances
+                  - ec2:StopInstances
+                  - ec2:TerminateInstances
+                  - network-firewall:*
+                  - elasticloadbalancing:*
+                  - wafv2:*
+                  - ssm:GetParameters
+                  - ssm:GetParameter
                 Resource: "*"
                 Condition:
                   StringEquals:
                     aws:RequestedRegion: !Ref AWS::Region
+              - Sid: ServicesGlobaux
+                Effect: Allow
+                Action:
+                  - route53:*
+                  - cloudfront:*
+                Resource: "*"
+              - Sid: SupervisionDuProjet
+                Effect: Allow
+                Action:
+                  - cloudwatch:PutDashboard
+                  - cloudwatch:DeleteDashboards
+                  - cloudwatch:GetDashboard
+                  - cloudwatch:PutMetricAlarm
+                  - cloudwatch:DeleteAlarms
+                  - cloudwatch:DescribeAlarms
+                  - cloudwatch:TagResource
+                  - cloudwatch:UntagResource
+                  - cloudwatch:ListTagsForResource
+                  - sns:*
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    aws:RequestedRegion: !Ref AWS::Region
+              - Sid: SecretsDuProjet
+                Effect: Allow
+                Action:
+                  - secretsmanager:CreateSecret
+                  - secretsmanager:DeleteSecret
+                  - secretsmanager:DescribeSecret
+                  - secretsmanager:GetSecretValue
+                  - secretsmanager:PutSecretValue
+                  - secretsmanager:UpdateSecret
+                  - secretsmanager:TagResource
+                  - secretsmanager:UntagResource
+                Resource: !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:satom/*
+              - Sid: AleaDesSecrets
+                Effect: Allow
+                Action: secretsmanager:GetRandomPassword
+                Resource: "*"
+              - Sid: RessourcesPersonnaliseesLambda
+                Effect: Allow
+                Action:
+                  - lambda:CreateFunction
+                  - lambda:DeleteFunction
+                  - lambda:GetFunction
+                  - lambda:GetFunctionConfiguration
+                  - lambda:UpdateFunctionCode
+                  - lambda:UpdateFunctionConfiguration
+                  - lambda:InvokeFunction
+                  - lambda:TagResource
+                  - lambda:UntagResource
+                  - lambda:ListTags
+                Resource: !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:satom-*
+        - PolicyName: journaux-cles-roles
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
               - Sid: JournauxDuProjet
                 Effect: Allow
                 Action:
@@ -224,10 +330,19 @@ Resources:
                   - logs:ListTagsLogGroup
                 Resource:
                   - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/satom/*
-                  - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/satom/*:*
-              - Sid: LectureJournaux
+                  - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:aws-waf-logs-satom*
+              - Sid: LivraisonDesJournauxDeService
                 Effect: Allow
-                Action: logs:DescribeLogGroups
+                Action:
+                  - logs:DescribeLogGroups
+                  - logs:CreateLogDelivery
+                  - logs:GetLogDelivery
+                  - logs:UpdateLogDelivery
+                  - logs:DeleteLogDelivery
+                  - logs:ListLogDeliveries
+                  - logs:PutResourcePolicy
+                  - logs:DescribeResourcePolicies
+                  - logs:DeleteResourcePolicy
                 Resource: "*"
               - Sid: ClesKmsCreation
                 Effect: Allow
@@ -252,16 +367,20 @@ Resources:
                   - kms:ListResourceTags
                   - kms:UpdateKeyDescription
                   - kms:ScheduleKeyDeletion
+                  - kms:CreateGrant
+                  - kms:Decrypt
+                  - kms:GenerateDataKey*
                 Resource: !Sub arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/*
                 Condition:
                   StringEquals:
                     aws:ResourceTag/Equipe: TM
-              - Sid: RolesDeServiceDuProjet
+              - Sid: RolesEtProfilsDuProjet
                 Effect: Allow
                 Action:
                   - iam:CreateRole
                   - iam:DeleteRole
                   - iam:GetRole
+                  - iam:UpdateRole
                   - iam:UpdateAssumeRolePolicy
                   - iam:PutRolePolicy
                   - iam:GetRolePolicy
@@ -270,14 +389,56 @@ Resources:
                   - iam:UntagRole
                   - iam:ListRolePolicies
                   - iam:ListAttachedRolePolicies
-                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/satom-flowlogs-*-TM
-              - Sid: PasserRoleFlowLogs
+                  - iam:ListInstanceProfilesForRole
+                  - iam:CreateInstanceProfile
+                  - iam:DeleteInstanceProfile
+                  - iam:GetInstanceProfile
+                  - iam:AddRoleToInstanceProfile
+                  - iam:RemoveRoleFromInstanceProfile
+                  - iam:TagInstanceProfile
+                  - iam:UntagInstanceProfile
+                Resource:
+                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/satom-*-TM
+                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:instance-profile/satom-*-TM
+              - Sid: PolitiquesGereesAutorisees
+                Effect: Allow
+                Action:
+                  - iam:AttachRolePolicy
+                  - iam:DetachRolePolicy
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/satom-*-TM
+                Condition:
+                  ArnEquals:
+                    iam:PolicyARN:
+                      - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+                      - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+              - Sid: PasserLesRolesDuProjetAuxServices
                 Effect: Allow
                 Action: iam:PassRole
-                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/satom-flowlogs-*-TM
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/satom-*-TM
                 Condition:
                   StringEquals:
-                    iam:PassedToService: vpc-flow-logs.amazonaws.com
+                    iam:PassedToService:
+                      - vpc-flow-logs.amazonaws.com
+                      - ec2.amazonaws.com
+                      - lambda.amazonaws.com
+              - Sid: RolesLiesAuxServices
+                Effect: Allow
+                Action: iam:CreateServiceLinkedRole
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    iam:AWSServiceName:
+                      - network-firewall.amazonaws.com
+                      - elasticloadbalancing.amazonaws.com
+                      - transitgateway.amazonaws.com
+                      - wafv2.amazonaws.com
+                      - logs.amazonaws.com
+              - Sid: JamaisLesRolesDeLaPipeline
+                Effect: Deny
+                Action: iam:*
+                Resource:
+                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/satom-github-deploy-TM
+                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/satom-cfn-exec-TM
       Tags:
         - Key: Name
           Value: satom-cfn-exec-TM
