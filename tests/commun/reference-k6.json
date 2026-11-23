@@ -1,0 +1,7 @@
+{
+  "chemin": "peering",
+  "mesure": "run #25 de la pipeline, 23.11.2026, C01.7 : dev-01 → app-01:8080, 5 utilisateurs virtuels, 30 s",
+  "requetes": 1464,
+  "mediane_ms": 1.56,
+  "p95_ms": 2.66
+}
