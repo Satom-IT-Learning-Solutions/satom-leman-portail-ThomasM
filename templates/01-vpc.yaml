@@ -1,0 +1,229 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  SatomCloudNetwork - sprint 01 : VPC, quatre sous-reseaux sur deux zones et journaux de flux chiffres (nLPD).
+
+Metadata:
+  Version: "1.0"
+  Sprint: "01"
+
+Parameters:
+  Environnement:
+    Type: String
+    AllowedValues: [dev, prod]
+    Description: Environnement deploye
+  CidrVpc:
+    Type: String
+    Description: Plage du VPC en /16 (prod 10.0.0.0/16, dev 10.1.0.0/16)
+    AllowedPattern: '^10\.(\d{1,3})\.0\.0/16$'
+    ConstraintDescription: une plage 10.x.0.0/16
+  RetentionJournaux:
+    Type: Number
+    Default: 365
+    AllowedValues: [365, 400, 545, 731]
+    Description: Conservation des journaux de flux, en jours (au moins un an)
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV2_AWS_12
+            comment: >-
+              Le groupe par defaut ne peut pas etre vide par CloudFormation sans ressource personnalisee.
+              Aucune ressource ne l'utilise ; controle par le test T03 (ADR 0005).
+    Properties:
+      CidrBlock: !Ref CidrVpc
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Sub vpc-${Environnement}-leman-TM
+
+  # Plan d'adressage repris du cours : .1 public 1a, .2 prive 1a, .3 reserve base de donnees,
+  # .5 public 1b, .6 prive 1b (blocs /24 deduits du /16)
+  SubPublic1a:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Select [1, !Cidr [!Ref CidrVpc, 8, 8]]
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub sub-public-1a-${Environnement}-TM
+        - Key: Niveau
+          Value: public
+  SubPublic1b:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Select [5, !Cidr [!Ref CidrVpc, 8, 8]]
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub sub-public-1b-${Environnement}-TM
+        - Key: Niveau
+          Value: public
+  SubPrive1a:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Select [2, !Cidr [!Ref CidrVpc, 8, 8]]
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub sub-prive-1a-${Environnement}-TM
+        - Key: Niveau
+          Value: prive
+  SubPrive1b:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Select [6, !Cidr [!Ref CidrVpc, 8, 8]]
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub sub-prive-1b-${Environnement}-TM
+        - Key: Niveau
+          Value: prive
+
+  # Journaux de flux : chiffres par une cle KMS dediee, conserves au moins un an (nLPD : journalisation des acces)
+  CleJournaux:
+    Type: AWS::KMS::Key
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Description: !Sub Chiffrement des journaux de flux du VPC ${Environnement} (satom, TM)
+      EnableKeyRotation: true
+      PendingWindowInDays: 7
+      KeyPolicy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AdministrationParLeCompte
+            Effect: Allow
+            Principal:
+              AWS: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:root
+            Action: kms:*
+            Resource: "*"
+          - Sid: UsageParCloudWatchLogs
+            Effect: Allow
+            Principal:
+              Service: !Sub logs.${AWS::Region}.amazonaws.com
+            Action:
+              - kms:Encrypt*
+              - kms:Decrypt*
+              - kms:ReEncrypt*
+              - kms:GenerateDataKey*
+              - kms:Describe*
+            Resource: "*"
+            Condition:
+              ArnLike:
+                kms:EncryptionContext:aws:logs:arn: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/satom/${Environnement}/vpc-TM/flux
+      Tags:
+        - Key: Name
+          Value: !Sub kms-journaux-${Environnement}-TM
+        - Key: Equipe          # explicite : le role d'execution ne cree une cle que portant ce tag
+          Value: TM
+
+  GroupeJournauxFlux:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /satom/${Environnement}/vpc-TM/flux
+      RetentionInDays: !Ref RetentionJournaux
+      KmsKeyId: !GetAtt CleJournaux.Arn
+      Tags:
+        - Key: Name
+          Value: !Sub lg-flux-${Environnement}-TM
+
+  RoleFlowLogs:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub satom-flowlogs-${Environnement}-TM
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: vpc-flow-logs.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc-flow-log/*
+      Policies:
+        - PolicyName: ecriture-journaux-flux
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                  - logs:DescribeLogStreams
+                Resource: !Sub ${GroupeJournauxFlux.Arn}
+      Tags:
+        - Key: Name
+          Value: !Sub satom-flowlogs-${Environnement}-TM
+
+  JournalFlux:
+    Type: AWS::EC2::FlowLog
+    Properties:
+      ResourceType: VPC
+      ResourceId: !Ref Vpc
+      TrafficType: ALL
+      LogDestinationType: cloud-watch-logs
+      LogGroupName: !Ref GroupeJournauxFlux
+      DeliverLogsPermissionArn: !GetAtt RoleFlowLogs.Arn
+      MaxAggregationInterval: 60
+      Tags:
+        - Key: Name
+          Value: !Sub fl-vpc-${Environnement}-TM
+
+Outputs:
+  VpcId:
+    Value: !Ref Vpc
+    Export:
+      Name: !Sub ${AWS::StackName}-VpcId
+  CidrVpc:
+    Value: !Ref CidrVpc
+    Export:
+      Name: !Sub ${AWS::StackName}-CidrVpc
+  SubPublic1a:
+    Value: !Ref SubPublic1a
+    Export:
+      Name: !Sub ${AWS::StackName}-SubPublic1a
+  SubPublic1b:
+    Value: !Ref SubPublic1b
+    Export:
+      Name: !Sub ${AWS::StackName}-SubPublic1b
+  SubPrive1a:
+    Value: !Ref SubPrive1a
+    Export:
+      Name: !Sub ${AWS::StackName}-SubPrive1a
+  SubPrive1b:
+    Value: !Ref SubPrive1b
+    Export:
+      Name: !Sub ${AWS::StackName}-SubPrive1b
+  CidrPublic1a:
+    Value: !Select [1, !Cidr [!Ref CidrVpc, 8, 8]]
+    Export:
+      Name: !Sub ${AWS::StackName}-CidrPublic1a
+  CidrPublic1b:
+    Value: !Select [5, !Cidr [!Ref CidrVpc, 8, 8]]
+    Export:
+      Name: !Sub ${AWS::StackName}-CidrPublic1b
+  CidrPrive1a:
+    Value: !Select [2, !Cidr [!Ref CidrVpc, 8, 8]]
+    Export:
+      Name: !Sub ${AWS::StackName}-CidrPrive1a
+  CidrPrive1b:
+    Value: !Select [6, !Cidr [!Ref CidrVpc, 8, 8]]
+    Export:
+      Name: !Sub ${AWS::StackName}-CidrPrive1b
