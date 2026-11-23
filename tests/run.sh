@@ -7,6 +7,11 @@ export ENV=${1:?usage : run.sh dev|prod}; shift
 export RAPPORT="tests/resultats-${ENV}.md" ECHECS; ECHECS=$(mktemp)
 { echo "## Tests ${ENV} — $(date -u +'%Y-%m-%d %H:%M UTC') — ${GITHUB_SHA:-local}"; echo
   echo "| ID | Contrôle | Attendu | Obtenu | Résultat |"; echo "|---|---|---|---|---|"; } > "$RAPPORT"
+# sondes laissées par une exécution interrompue : supprimées avant de tester
+for e in $(aws ec2 describe-network-interfaces --filters "Name=tag:Name,Values=sonde-*-${ENV}-TM" Name=status,Values=available \
+             --query 'NetworkInterfaces[].NetworkInterfaceId' --output text); do
+  aws ec2 delete-network-interface --network-interface-id "$e" && echo "sonde orpheline supprimée : $e" >&2
+done
 if [ $# -gt 0 ]; then LISTE=("$@"); else LISTE=(01 02 03); fi
 for n in "${LISTE[@]}"; do for f in tests/"$n"-*.sh; do [ -f "$f" ] && bash "$f"; done; done
 KO=$(wc -l < "$ECHECS"); rm -f "$ECHECS"

@@ -4,7 +4,7 @@ Description: >-
   selon la matrice des flux du module 3, etendue aux deux zones et a la sortie par la NAT.
 
 Metadata:
-  Version: "1.0"
+  Version: "1.1"
   Sprint: "03"
 
 Parameters:
@@ -321,6 +321,16 @@ Resources:
   PrvOut120Http:
     Type: AWS::EC2::NetworkAclEntry
     Properties: {NetworkAclId: !Ref NaclPrivee, RuleNumber: 120, Egress: true, Protocol: 6, RuleAction: allow, CidrBlock: 0.0.0.0/0, PortRange: {From: 80, To: 80}}
+  PrvOut130SshVpc:     # endpoint d'administration (prive) vers les instances : sans elle, T03.8 echoue (SUBNET_ACL_RESTRICTION)
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref NaclPrivee
+      RuleNumber: 130
+      Egress: true
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrVpc"}
+      PortRange: {From: 22, To: 22}
 
   AssocNaclPrive1a:
     Type: AWS::EC2::SubnetNetworkAclAssociation
