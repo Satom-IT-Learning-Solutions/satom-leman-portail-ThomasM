@@ -1,0 +1,5 @@
+tests/resultats-*.md
+docs/journal-pipeline.md
+*.key
+*.pem
+.env
