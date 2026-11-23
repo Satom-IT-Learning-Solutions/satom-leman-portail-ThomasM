@@ -279,6 +279,7 @@ Resources:
                   - elasticloadbalancing:*
                   - wafv2:*
                   - firehose:ListDeliveryStreams    # lu par le gestionnaire de journalisation WAF (lecture seule)
+                  - directconnect:*                 # passerelle et association (sprint 08) ; aucune connexion physique
                   - ssm:GetParameters
                   - ssm:GetParameter
                 Resource: "*"

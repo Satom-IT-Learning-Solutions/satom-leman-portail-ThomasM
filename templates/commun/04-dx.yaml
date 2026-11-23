@@ -1,0 +1,69 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  SatomCloudNetwork - sprint 08 : passerelle Direct Connect dxgw-leman (ASN 64513) associee au Transit Gateway, prefixes
+  autorises limites a la production. Aucune connexion physique ni interface virtuelle (conception, ADR 0015).
+
+Metadata:
+  Version: "1.0"
+  Sprint: "08"
+  # La passerelle et son association sont gratuites a l'heure (l'attachement TGW est facture comme les autres).
+  # Sans interface virtuelle de transit, aucune route n'est apprise : la bascule principale/secours est demontree
+  # sur la maquette VPN (tunnel 1 = principale, local-pref 200 ; tunnel 2 = secours, AS-path allonge) - ADR 0015.
+
+Parameters:
+  ActiverAssociationDx:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: false supprime l'association (et l'attachement TGW facture), la passerelle reste
+
+Conditions:
+  AvecAssociation: !Equals [!Ref ActiverAssociationDx, "true"]
+
+Resources:
+  PasserelleDx:
+    Type: AWS::DirectConnect::DirectConnectGateway
+    Properties:
+      DirectConnectGatewayName: dxgw-leman-TM
+      AmazonSideAsn: "64513"
+      Tags:
+        - Key: Name
+          Value: dxgw-leman-TM
+
+  # Prefixes annonces au datacenter par AWS : la production seule (le developpement n'est jamais annonce)
+  AssociationTgw:
+    Type: AWS::DirectConnect::DirectConnectGatewayAssociation
+    Condition: AvecAssociation
+    Properties:
+      DirectConnectGatewayId: !GetAtt PasserelleDx.DirectConnectGatewayId
+      AssociatedGatewayId: !ImportValue satom-commun-tgw-TM-TgwId
+      AllowedPrefixesToDirectConnectGateway:
+        - !ImportValue satom-prod-vpc-TM-CidrVpc
+
+  InfosDx:
+    Type: Custom::InfosDx
+    Condition: AvecAssociation
+    DependsOn: AssociationTgw
+    Properties:
+      ServiceToken: !ImportValue satom-commun-vpn-TM-FonctionInfos
+      DxGatewayId: !GetAtt PasserelleDx.DirectConnectGatewayId
+
+  # Comme les VPN : table "sites" (n'apprend que la prod) ; la prod apprendra les prefixes du datacenter
+  AssociationTableSites:
+    Type: AWS::EC2::TransitGatewayRouteTableAssociation
+    Condition: AvecAssociation
+    Properties:
+      TransitGatewayRouteTableId: !ImportValue satom-commun-vpn-TM-TableSites
+      TransitGatewayAttachmentId: !GetAtt InfosDx.AttachementId
+  PropagationDxVersProd:
+    Type: AWS::EC2::TransitGatewayRouteTablePropagation
+    Condition: AvecAssociation
+    Properties:
+      TransitGatewayRouteTableId: !ImportValue satom-commun-tgw-TM-TableProd
+      TransitGatewayAttachmentId: !GetAtt InfosDx.AttachementId
+
+Outputs:
+  PasserelleDx:
+    Value: !GetAtt PasserelleDx.DirectConnectGatewayId
+    Export:
+      Name: !Sub ${AWS::StackName}-PasserelleDx

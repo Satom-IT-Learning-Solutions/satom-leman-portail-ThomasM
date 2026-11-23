@@ -16,7 +16,8 @@ Portail de **Groupe Léman Finance SA** reconstruit en *infrastructure as code* 
 | 06 | Transit Gateway tgw-leman (ASN 64512), une table par environnement sans propagation croisée, comparaison k6 avec le peering | `templates/commun/02-tgw.yaml` | `tests/commun/02-tgw.sh` |
 | 07 | VPN site à site : siège et agence (2 tunnels IKEv2 chacun, BGP sur le TGW), clés dans Secrets Manager, alarmes TunnelState | `templates/commun/03-vpn.yaml`, `templates/06-alertes.yaml` | `tests/commun/03-vpn.sh` |
 | 09, 11 | Portail : CloudFront (HTTPS) → WAF régional → ALB HTTP (CloudFront seul, en-tête secret) → web-01/web-02 | `templates/07-portail.yaml` | `tests/07-portail.sh` |
-| 08, 10, 12, 13 | Direct Connect, Route 53, supervision, reprise | à venir | — |
+| 08 | Direct Connect : dxgw-leman (ASN 64513) associée au TGW, prod seule annoncée ; maquette principale/secours (local-pref, filtres) sur le VPN | `templates/commun/04-dx.yaml`, `docs/direct-connect.md` | `tests/commun/04-dx.sh` |
+| 10, 12, 13 | Route 53, supervision, reprise | à venir | — |
 
 ## Plan d'adressage
 
