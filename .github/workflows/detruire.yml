@@ -1,0 +1,30 @@
+# Destruction d'un environnement (fin de séance, démonstration « détruire puis reconstruire »)
+name: detruire
+
+on:
+  workflow_dispatch:
+    inputs:
+      environnement:
+        description: Environnement à détruire
+        type: choice
+        options: [dev, prod]
+        default: dev
+
+permissions:
+  contents: read
+
+jobs:
+  detruire:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environnement }}
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
+          aws-region: eu-north-1
+          mask-aws-account-id: true
+      - run: scripts/detruire.sh "${{ inputs.environnement }}" | tee -a "$GITHUB_STEP_SUMMARY"
