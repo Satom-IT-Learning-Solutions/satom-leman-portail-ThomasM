@@ -25,3 +25,21 @@
   - **Journaux d'accès vers S3 :** non retenus, faute de compartiment dans le périmètre. Les requêtes sont journalisées par le WAF.
   - **Coût :** environ 0,03 USD/h par ALB, plus le WAF (5 USD/mois pour l'ACL et 1 USD par règle, au prorata) et CloudFront (à l'usage).
   - **Durée :** la création et surtout la suppression de CloudFront prennent 5 à 15 minutes, ce qui pèse sur le RTO mesuré.
+
+## Complément (relecture de l'énoncé, 23.11 au soir)
+
+- **Écouteur de l'ALB :**
+  - `/api/*` va vers `tg-app` (`app-01:8080`, contrôle `/api/sante`) avec la priorité 10 ;
+  - tout le reste va vers `tg-web` (priorité 20) ;
+  - les deux règles exigent l'en-tête secret.
+- **Comportements CloudFront :**
+  - `/static/*` est mis en cache (politique gérée CachingOptimized ; nginx envoie `Cache-Control: public, max-age=86400`) ;
+  - `/api/*` et la page ne sont pas mis en cache.
+  - Le taux de cache est mesuré par l'en-tête `x-cache` (T07.12, objectif ≥ 80 %) et par la métrique `CacheHitRate` : les métriques additionnelles sont activées, et elles sont publiées dans us-east-1.
+- **Écarts assumés par rapport à l'énoncé, sans ressource en us-east-1 et sans domaine réel :**
+
+  | Demandé | Fait | Pourquoi |
+  |---|---|---|
+  | Certificat ACM (us-east-1) et écouteur HTTPS 443 sur l'ALB | HTTPS par CloudFront, HTTP fermé sur l'ALB | ACM exige un domaine qu'on peut valider ; `leman-finance.example` ne l'est pas, et us-east-1 est exclu |
+  | Origine S3 avec OAC pour les ressources statiques | ressources statiques servies par nginx, mises en cache par CloudFront | aucun compartiment S3 dans le périmètre ; même effet sur le taux de cache |
+  | Journaux d'accès de l'ALB | journaux du WAF (chaque requête vers l'ALB passe par lui) | aucun compartiment S3 |

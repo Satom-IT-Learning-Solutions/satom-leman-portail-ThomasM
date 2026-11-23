@@ -8,7 +8,7 @@ verifie T03.1 "Aucun port d'administration (22, 3389) ouvert à 0.0.0.0/0" "0" \
 # exceptions par plage d'adresses, en prod, toutes sur 8080 : dev-01/32 (peering, sprint 05, ADR 0010) et les deux
 # sites par le VPN (sprint 07, ADR 0013). Toute autre entrée par plage d'adresses est un échec.
 EXC=$(jq -c '[(.IpDev01 + "/32"), .CidrCornavin, .CidrAgence]' parameters/commun.json)
-verifie T03.2 "sg-app : entrées venant de groupes, sauf les exceptions documentées sur 8080 (dev-01, sites)" "0 3" \
+verifie T03.2 "sg-app : entrées venant de groupes (web, admin, ALB), sauf les exceptions documentées sur 8080 (dev-01, sites)" "0 4" \
   "$(aws ec2 describe-security-group-rules --filters Name=group-id,Values="$APP" --output json | jq -r --argjson e "$EXC" \
      '[.SecurityGroupRules[] | select(.IsEgress | not)] | "\([.[] | select(.CidrIpv4 != null and ((.CidrIpv4 as $c | $e | index($c)) == null or .FromPort != 8080 or .ToPort != 8080))] | length) \([.[] | select(.ReferencedGroupInfo != null)] | length)"')"
 NP=$(sortie securite NaclPublique); NV=$(sortie securite NaclPrivee)

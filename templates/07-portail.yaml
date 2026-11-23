@@ -4,7 +4,7 @@ Description: >-
   (ouvert a CloudFront seul, en-tete secret obligatoire) protege par un WAF regional -> web-01 et web-02.
 
 Metadata:
-  Version: "1.0"
+  Version: "1.1"
   Sprint: "09-11"
   # ADR 0014. HTTPS termine par CloudFront (certificat *.cloudfront.net) : un certificat pour un nom propre exigerait
   # ACM en us-east-1, exclu (ADR 0002). Entre CloudFront et l'ALB : HTTP, limite a la liste de prefixes geree de
@@ -71,6 +71,12 @@ Resources:
           CidrIp: !ImportValue
             Fn::Sub: satom-${Environnement}-vpc-TM-CidrVpc
           Description: Serveurs web du VPC
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          CidrIp: !ImportValue
+            Fn::Sub: satom-${Environnement}-vpc-TM-CidrVpc
+          Description: API app-01 du VPC (regle /api/*)
       Tags:
         - Key: Name
           Value: !Sub sg-alb-${Environnement}-TM
@@ -85,6 +91,17 @@ Resources:
       ToPort: 80
       SourceSecurityGroupId: !Ref SgAlb
       Description: Portail depuis l ALB (sprint 09)
+
+  AppDepuisAlb8080:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !ImportValue
+        Fn::Sub: satom-${Environnement}-securite-TM-SgApp
+      IpProtocol: tcp
+      FromPort: 8080
+      ToPort: 8080
+      SourceSecurityGroupId: !Ref SgAlb
+      Description: API depuis l ALB, regle /api/* (sprint 09)
 
   # NACL : HTTP entrant depuis Internet (CloudFront) sur le public, vers les web prives, et retour
   PubIn170HttpCloudFront:
@@ -193,6 +210,30 @@ Resources:
         - Key: Name
           Value: !Sub tg-web-${Environnement}-TM
 
+  GroupeApp:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub tg-app-${Environnement}-TM
+      Protocol: HTTP
+      Port: 8080
+      TargetType: instance
+      VpcId: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-VpcId"}
+      HealthCheckPath: /api/sante
+      HealthCheckIntervalSeconds: 10
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 2
+      Matcher:
+        HttpCode: "200"
+      TargetGroupAttributes:
+        - Key: deregistration_delay.timeout_seconds
+          Value: "30"
+      Targets:
+        - Id: !ImportValue {"Fn::Sub": "satom-${Environnement}-calcul-TM-App01"}
+          Port: 8080
+      Tags:
+        - Key: Name
+          Value: !Sub tg-app-${Environnement}-TM
+
   # Sans l'en-tete secret de CloudFront : 403 (contournement de CloudFront et du WAF interdit)
   EcouteHttp:
     Type: AWS::ElasticLoadBalancingV2::Listener
@@ -215,11 +256,28 @@ Resources:
             StatusCode: "403"
             ContentType: text/plain
             MessageBody: Acces direct refuse - passer par le portail
-  RegleCloudFront:
+  RegleApi:
     Type: AWS::ElasticLoadBalancingV2::ListenerRule
     Properties:
       ListenerArn: !Ref EcouteHttp
       Priority: 10
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: [/api/*]
+        - Field: http-header
+          HttpHeaderConfig:
+            HttpHeaderName: X-Origin-Verify
+            Values:
+              - !Sub "{{resolve:secretsmanager:${SecretOrigine}:SecretString}}"
+      Actions:
+        - Type: forward
+          TargetGroupArn: !Ref GroupeApp
+  RegleCloudFront:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref EcouteHttp
+      Priority: 20
       Conditions:
         - Field: http-header
           HttpHeaderConfig:
@@ -370,11 +428,37 @@ Resources:
           CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad            # gere : CachingDisabled (portail dynamique)
           OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac    # gere : AllViewerExceptHostHeader
           ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03  # gere : SecurityHeadersPolicy (HSTS, etc.)
+        CacheBehaviors:
+          - PathPattern: /static/*
+            TargetOriginId: alb
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6          # gere : CachingOptimized
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+          - PathPattern: /api/*
+            TargetOriginId: alb
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
         ViewerCertificate:
           CloudFrontDefaultCertificate: true
       Tags:
         - Key: Name
           Value: !Sub cf-portail-${Environnement}-TM
+
+  MetriquesCloudFront:
+    Type: AWS::CloudFront::MonitoringSubscription
+    Properties:
+      DistributionId: !Ref Distribution
+      MonitoringSubscription:
+        RealtimeMetricsSubscriptionConfig:
+          RealtimeMetricsSubscriptionStatus: Enabled
 
 Outputs:
   AlbDns:
@@ -394,6 +478,10 @@ Outputs:
     Value: !GetAtt GroupeWeb.TargetGroupFullName
     Export:
       Name: !Sub ${AWS::StackName}-GroupeWebFullName
+  GroupeAppArn:
+    Value: !Ref GroupeApp
+    Export:
+      Name: !Sub ${AWS::StackName}-GroupeAppArn
   GroupeWebArn:
     Value: !Ref GroupeWeb
     Export:

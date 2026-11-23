@@ -9,9 +9,12 @@ for _ in $(seq 1 30); do   # contrôles de santé : 2 réussites à 10 s d'inter
   SAIN=$(aws elbv2 describe-target-health --target-group-arn "$TG" --output json | jq -r '[.TargetHealthDescriptions[].TargetHealth.State] | sort | join(" ")')
   [ "$SAIN" = "healthy healthy" ] && break; sleep 10; done
 verifie T07.2 "web-01 et web-02 en bonne santé derrière l'ALB (/sante)" "healthy healthy" "$SAIN"
-verifie T07.3 "Sans l'en-tête secret, l'ALB répond 403 ; avec lui, il transmet aux serveurs web" "403 X-Origin-Verify forward" \
-  "$(aws elbv2 describe-rules --listener-arn "$(aws elbv2 describe-listeners --load-balancer-arn "$ALB" --query 'Listeners[0].ListenerArn' --output text)" --output json \
-     | jq -r '"\(.Rules[] | select(.IsDefault) | .Actions[0].FixedResponseConfig.StatusCode) \(.Rules[] | select(.IsDefault | not) | .Conditions[0].HttpHeaderConfig.HttpHeaderName) \(.Rules[] | select(.IsDefault | not) | .Actions[0].Type)"')"
+# règles de l'écouteur : priorité, conditions et groupe cible (nom seul, jamais l'ARN)
+REGLES=$(aws elbv2 describe-rules --listener-arn "$(aws elbv2 describe-listeners --load-balancer-arn "$ALB" --query 'Listeners[0].ListenerArn' --output text)" --output json \
+  | jq -r '[.Rules[] | if .IsDefault then "défaut:\(.Actions[0].FixedResponseConfig.StatusCode)" else
+      "\(.Priority):\([.Conditions[] | .PathPatternConfig.Values[0] // .HttpHeaderConfig.HttpHeaderName] | sort | join("+"))>\(.Actions[0].TargetGroupArn | split("/")[1])" end] | sort | join(" ")')
+verifie T07.3 "Écouteur : /api/* → tg-app (priorité 10), reste → tg-web, 403 sans l'en-tête secret" \
+  "10:/api/*+X-Origin-Verify>tg-app-${ENV}-TM 20:X-Origin-Verify>tg-web-${ENV}-TM défaut:403" "$REGLES"
 code() { curl -s -o /dev/null -m 10 -w '%{http_code}' "$@" || true; }
 verifie T07.4 "Mesure : accès direct à l'ALB depuis Internet refusé (CloudFront seul)" "000" "$(code "http://${DNS}/sante")"
 C=""; for _ in $(seq 1 30); do C=$(code "https://${CF}/sante"); [ "$C" = 200 ] && break; sleep 10; done
@@ -28,3 +31,9 @@ verifie T07.9 "WAF associé à l'ALB : limite de débit et 3 groupes de règles 
 verifie T07.10 "Journaux du WAF dans CloudWatch Logs (en-tête secret masqué)" "aws-waf-logs-satom-${ENV}-portail-TM x-origin-verify" \
   "$(aws wafv2 get-logging-configuration --resource-arn "$(jq -r .WebACL.ARN <<<"$WAF")" --output json \
      | jq -r '"\(.LoggingConfiguration.LogDestinationConfigs[0] | split(":log-group:")[1]) \(.LoggingConfiguration.RedactedFields[0].SingleHeader.Name)"')"
+verifie T07.11 "Mesure : /api/* servi par app-01 au travers de CloudFront et de l'ALB" "ok" \
+  "$(curl -s -m 10 "https://${CF}/api/sante" | jq -r '.etat // empty' 2>/dev/null)"
+# cache : 20 requêtes sur une ressource statique ; la première est un « Miss », les suivantes doivent être des « Hit »
+HIT=0; for _ in $(seq 1 20); do curl -sI -m 10 "https://${CF}/static/style.css" | grep -qi '^x-cache: Hit from cloudfront' && HIT=$((HIT + 1)); done
+echo "x-cache Hit sur ${HIT}/20 requêtes ($((HIT * 5)) %)" > "$RAISON_FICHIER"
+verifie T07.12 "Mesure : taux de cache des ressources statiques ≥ 80 % (en-tête x-cache)" "≥ 80 %" "$([ $((HIT * 5)) -ge 80 ] && echo '≥ 80 %' || echo "$((HIT * 5)) %")"
