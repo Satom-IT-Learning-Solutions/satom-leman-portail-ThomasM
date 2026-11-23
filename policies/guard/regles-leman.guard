@@ -17,7 +17,8 @@ rule pas_d_admin_ouvert_dans_les_groupes when %groupes !empty {
 let regles_entree = Resources.*[ Type == 'AWS::EC2::SecurityGroupIngress' ]
 rule pas_d_admin_ouvert_dans_les_regles when %regles_entree !empty {
   %regles_entree.Properties {
-    when CidrIp exists { CidrIp != '0.0.0.0/0' }
+    # plage ecrite en dur : jamais 0.0.0.0/0 ; plage calculee (!Sub, !Ref) : bornee par l'AllowedPattern du parametre
+    when CidrIp exists { CidrIp is_struct or CidrIp != '0.0.0.0/0' }
   }
 }
 

@@ -1,0 +1,200 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  SatomCloudNetwork - sprint 05 : VPC peering developpement -> production, routage etroit, poste dev-01 (10.1.1.10)
+  autorise uniquement vers app-01 de production sur 8080.
+
+Metadata:
+  Version: "1.0"
+  Sprint: "05"
+  # Stack commune : deployee apres la prod (elle relie les deux environnements). Les plages viennent des exports
+  # des stacks VPC, jamais d'un parametre : une seule source de verite (verifiee par scripts/verifier-cidr.sh).
+  # Ouverture minimale, aux deux bouts : route vers le seul VPC pair, SG et NACL limites a dev-01 et au port 8080.
+
+Parameters:
+  ActiverPeering:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: false retire les routes (la connexion de peering, gratuite, reste)
+  IpDev01:
+    Type: String
+    Default: 10.1.1.10
+    AllowedPattern: ^10\.1\.1\.[0-9]{1,3}$
+  TypeInstance:
+    Type: String
+    Default: t3.micro
+    AllowedValues: [t3.micro, t3.small]
+  ImageAmazonLinux:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Conditions:
+  AvecPeering: !Equals [!Ref ActiverPeering, "true"]
+
+Resources:
+  # ====================== Peering (meme compte : accepte automatiquement) ======================
+  Peering:
+    Type: AWS::EC2::VPCPeeringConnection
+    Properties:
+      VpcId: !ImportValue satom-dev-vpc-TM-VpcId
+      PeerVpcId: !ImportValue satom-prod-vpc-TM-VpcId
+      Tags:
+        - Key: Name
+          Value: pcx-dev-prod-leman-TM
+
+  # Routes limitees au VPC pair, aucune route par defaut
+  RouteDevVersProd:
+    Type: AWS::EC2::Route
+    Condition: AvecPeering
+    Properties:
+      RouteTableId: !ImportValue satom-dev-routage-TM-RtPublic
+      DestinationCidrBlock: !ImportValue satom-prod-vpc-TM-CidrVpc
+      VpcPeeringConnectionId: !Ref Peering
+  RouteProdVersDev:
+    Type: AWS::EC2::Route
+    Condition: AvecPeering
+    Properties:
+      RouteTableId: !ImportValue satom-prod-routage-TM-RtPrive
+      DestinationCidrBlock: !ImportValue satom-dev-vpc-TM-CidrVpc
+      VpcPeeringConnectionId: !Ref Peering
+
+  # ====================== Ouvertures cote production : dev-01 -> app-01:8080, rien d'autre ======================
+  ProdAppDepuisDev01:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !ImportValue satom-prod-securite-TM-SgApp
+      IpProtocol: tcp
+      FromPort: 8080
+      ToPort: 8080
+      CidrIp: !Sub ${IpDev01}/32
+      Description: Poste de developpement dev-01 par le peering (sprint 05)
+  ProdPrvIn160AppDev01:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !ImportValue satom-prod-securite-TM-NaclPrivee
+      RuleNumber: 160
+      Egress: false
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !Sub ${IpDev01}/32
+      PortRange: {From: 8080, To: 8080}
+  ProdPrvOut150EphemeresDev01:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !ImportValue satom-prod-securite-TM-NaclPrivee
+      RuleNumber: 150
+      Egress: true
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !Sub ${IpDev01}/32
+      PortRange: {From: 1024, To: 65535}
+
+  # ====================== Ouverture cote developpement : sortie 8080 vers la production ======================
+  DevPubOut150AppProd:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !ImportValue satom-dev-securite-TM-NaclPublique
+      RuleNumber: 150
+      Egress: true
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue satom-prod-vpc-TM-CidrVpc
+      PortRange: {From: 8080, To: 8080}
+
+  # ====================== Poste dev-01 ======================
+  SgDev01:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: dev-01-leman-TM
+      GroupDescription: Poste de developpement - aucune entree, administre par SSM
+      VpcId: !ImportValue satom-dev-vpc-TM-VpcId
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          CidrIp: !ImportValue satom-prod-vpc-TM-CidrVpc
+          Description: API de production par le peering
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: !ImportValue satom-prod-vpc-TM-CidrVpc
+          Description: Tentative SSH du test de refus - bloquee cote production
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: Endpoints SSM, depots et outils de mesure (k6)
+      Tags:
+        - Key: Name
+          Value: sg-dev-01-TM
+
+  ModeleDev01:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: lt-dev-01-TM
+      LaunchTemplateData:
+        ImageId: !Ref ImageAmazonLinux
+        InstanceType: !Ref TypeInstance
+        IamInstanceProfile:
+          Name: satom-instances-dev-TM          # profil SSM de la stack satom-dev-calcul-TM
+        EbsOptimized: true
+        Monitoring:
+          Enabled: true
+        MetadataOptions:
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              VolumeSize: 8
+              VolumeType: gp3
+              Encrypted: true
+              DeleteOnTermination: true
+        TagSpecifications:
+          - ResourceType: volume
+            Tags:
+              - {Key: Projet, Value: SatomCloudNetwork}
+              - {Key: Equipe, Value: TM}
+              - {Key: Environnement, Value: dev}
+        UserData:
+          Fn::Base64: |
+            #!/bin/bash
+            # Outils de mesure des sprints 05 et 06 : traceroute (depots AL2023) et k6 (version figee)
+            for i in $(seq 1 20); do dnf -y -q install traceroute tar && break; sleep 15; done
+            curl -sSL https://github.com/grafana/k6/releases/download/v0.54.0/k6-v0.54.0-linux-amd64.tar.gz \
+              | tar xz -C /usr/local/bin --strip-components=1 k6-v0.54.0-linux-amd64/k6
+
+  Dev01:
+    Type: AWS::EC2::Instance
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_88
+            comment: >-
+              IP publique pour telecharger k6 (le sous-reseau public dev n'a pas de NAT). Aucune entree autorisee
+              (groupe sans regle entrante), administration par SSM uniquement (ADR 0010).
+    Properties:
+      LaunchTemplate:
+        LaunchTemplateId: !Ref ModeleDev01
+        Version: !GetAtt ModeleDev01.LatestVersionNumber
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          SubnetId: !ImportValue satom-dev-vpc-TM-SubPublic1a
+          PrivateIpAddress: !Ref IpDev01
+          GroupSet: [!Ref SgDev01]
+          AssociatePublicIpAddress: true
+      Tags:
+        - Key: Name
+          Value: dev-01-TM
+        - Key: Role
+          Value: poste-dev
+
+Outputs:
+  PeeringId:
+    Value: !Ref Peering
+    Export:
+      Name: !Sub ${AWS::StackName}-PeeringId
+  Dev01:
+    Value: !Ref Dev01
+    Export:
+      Name: !Sub ${AWS::StackName}-Dev01

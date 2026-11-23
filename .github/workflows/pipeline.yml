@@ -33,11 +33,13 @@ jobs:
           python-version: "3.12"
       - run: pip install --quiet "cfn-lint>=1,<2" yamllint
       - name: cfn-lint (templates CloudFormation)
-        run: cfn-lint templates/*.yaml
+        run: cfn-lint templates/*.yaml templates/commun/*.yaml
       - name: yamllint
         run: yamllint -c .yamllint.yml templates .github
       - name: shellcheck (scripts et tests)
-        run: shellcheck -S warning -x scripts/*.sh tests/*.sh
+        run: shellcheck -S warning -x scripts/*.sh tests/*.sh tests/commun/*.sh
+      - name: Chevauchement des plages d'adresses (sprint 05)
+        run: set -o pipefail; scripts/verifier-cidr.sh | tee -a "$GITHUB_STEP_SUMMARY"
 
   securite:
     name: 2 · Sécurité statique
