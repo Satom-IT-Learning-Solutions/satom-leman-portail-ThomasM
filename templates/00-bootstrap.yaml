@@ -10,9 +10,11 @@ Metadata:
 Parameters:
   DepotGithub:
     Type: String
-    Default: Satom-IT-Learning-Solutions/satom-leman-portail-thomas
-    Description: Depot autorise a deployer (organisation/nom)
-    AllowedPattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+    Default: Satom-IT-Learning-Solutions@155011971/satom-leman-portail-thomas@1468478058
+    Description: >-
+      Depot autorise a deployer, au format du sujet OIDC de l'organisation : organisation@id/depot@id
+      (sujet immuable, resiste a un renommage du depot ou de l'organisation)
+    AllowedPattern: '^[A-Za-z0-9_.-]+(@[0-9]+)?/[A-Za-z0-9_.-]+(@[0-9]+)?$'
   CreerFournisseurOidc:
     Type: String
     AllowedValues: ["true", "false"]
@@ -58,7 +60,10 @@ Resources:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
               StringLike:
-                token.actions.githubusercontent.com:sub: !Sub repo:${DepotGithub}:*
+                token.actions.githubusercontent.com:sub:   # seulement main et les environnements proteges, jamais une PR
+                  - !Sub repo:${DepotGithub}:ref:refs/heads/main
+                  - !Sub repo:${DepotGithub}:environment:dev
+                  - !Sub repo:${DepotGithub}:environment:prod
       Policies:
         - PolicyName: pilotage-cloudformation
           PolicyDocument:
