@@ -10,6 +10,6 @@ export RAPPORT="tests/resultats-${ENV}.md" ECHECS; ECHECS=$(mktemp)
 if [ $# -gt 0 ]; then LISTE=("$@"); else LISTE=(01 02 03); fi
 for n in "${LISTE[@]}"; do for f in tests/"$n"-*.sh; do [ -f "$f" ] && bash "$f"; done; done
 KO=$(wc -l < "$ECHECS"); rm -f "$ECHECS"
-echo; echo "Échecs : $KO" | tee -a "$RAPPORT" >&2
+{ echo; echo "**Échecs : $KO**"; } >> "$RAPPORT"; echo "Échecs : $KO" >&2
 [ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat "$RAPPORT" >> "$GITHUB_STEP_SUMMARY"
 exit "$KO"
