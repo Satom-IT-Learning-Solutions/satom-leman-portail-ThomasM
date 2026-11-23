@@ -1,6 +1,9 @@
 {
   "_lisez_moi": "Permissions publiées par les gestionnaires CloudFormation mais volontairement non accordées : elles ne servent qu'à des propriétés que les templates n'utilisent pas. Les stacks concernées ont été déployées sans elles (runs du 23.11). Toute entrée s'ajoute par PR, avec sa raison.",
   "execution": {
+    "networkmanager:GetCoreNetwork": "FlowLog sur un réseau central Cloud WAN, non utilisé (ajouté aux schémas de cfn-lint 1.61)",
+    "ecr:BatchGetImage": "Lambda dont le code est une image de conteneur, non utilisé : code en ligne (cfn-lint 1.61)",
+    "ecr:GetDownloadUrlForLayer": "idem",
     "autoscaling:DescribeTags": "FlowLog : tags propagés depuis un groupe Auto Scaling, non utilisé",
     "s3:GetBucketPolicy": "FlowLog et journalisation Network Firewall vers S3 : destination CloudWatch Logs uniquement",
     "s3:PutBucketPolicy": "idem",
