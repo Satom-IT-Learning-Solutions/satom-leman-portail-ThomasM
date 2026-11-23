@@ -1,0 +1,139 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  SatomCloudNetwork - sprint 02 : Internet Gateway, NAT Gateway (optionnelle) et tables de routage publique et privee.
+
+Metadata:
+  Version: "1.0"
+  Sprint: "02"
+
+Parameters:
+  Environnement:
+    Type: String
+    AllowedValues: [dev, prod]
+  ActiverNat:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: >-
+      NAT Gateway facturee a l'heure (environ 0,046 USD/h) : false pour un environnement sans besoin de sortie Internet.
+
+Conditions:
+  AvecNat: !Equals [!Ref ActiverNat, "true"]
+
+Resources:
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: !Sub igw-${Environnement}-leman-TM
+
+  AttachementIgw:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-VpcId
+      InternetGatewayId: !Ref InternetGateway
+
+  # ---------- public : sortie directe par l'Internet Gateway ----------
+  RtPublic:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-VpcId
+      Tags:
+        - Key: Name
+          Value: !Sub rt-public-${Environnement}-TM
+
+  RouteDefautPublique:
+    Type: AWS::EC2::Route
+    DependsOn: AttachementIgw
+    Properties:
+      RouteTableId: !Ref RtPublic
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  AssocPublic1a:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref RtPublic
+      SubnetId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-SubPublic1a
+  AssocPublic1b:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref RtPublic
+      SubnetId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-SubPublic1b
+
+  # ---------- NAT : une seule passerelle, en 1a (economie assumee, ADR 0006) ----------
+  EipNat:
+    Type: AWS::EC2::EIP
+    Condition: AvecNat
+    DependsOn: AttachementIgw
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: !Sub eip-nat-${Environnement}-TM
+
+  Nat:
+    Type: AWS::EC2::NatGateway
+    Condition: AvecNat
+    Properties:
+      AllocationId: !GetAtt EipNat.AllocationId
+      SubnetId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-SubPublic1a
+      Tags:
+        - Key: Name
+          Value: !Sub nat-${Environnement}-leman-TM
+
+  # ---------- prive : sortie par la NAT, aucune route entrante depuis Internet ----------
+  RtPrive:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-VpcId
+      Tags:
+        - Key: Name
+          Value: !Sub rt-prive-${Environnement}-TM
+
+  RouteDefautPrivee:
+    Type: AWS::EC2::Route
+    Condition: AvecNat
+    Properties:
+      RouteTableId: !Ref RtPrive
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref Nat
+
+  AssocPrive1a:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref RtPrive
+      SubnetId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-SubPrive1a
+  AssocPrive1b:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref RtPrive
+      SubnetId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-SubPrive1b
+
+Outputs:
+  InternetGatewayId:
+    Value: !Ref InternetGateway
+    Export:
+      Name: !Sub ${AWS::StackName}-InternetGatewayId
+  RtPublic:
+    Value: !Ref RtPublic
+    Export:
+      Name: !Sub ${AWS::StackName}-RtPublic
+  RtPrive:
+    Value: !Ref RtPrive
+    Export:
+      Name: !Sub ${AWS::StackName}-RtPrive
+  NatGatewayId:
+    Condition: AvecNat
+    Value: !Ref Nat
+    Export:
+      Name: !Sub ${AWS::StackName}-NatGatewayId
