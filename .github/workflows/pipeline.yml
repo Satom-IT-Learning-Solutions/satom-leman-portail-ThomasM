@@ -31,13 +31,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install --quiet "cfn-lint>=1,<2" yamllint
+      - run: pip install --quiet "cfn-lint>=1,<2" yamllint actionlint-py
       - name: cfn-lint (templates CloudFormation)
         run: cfn-lint templates/*.yaml templates/commun/*.yaml
       - name: yamllint
         run: yamllint -c .yamllint.yml templates .github
+      - name: actionlint (workflows GitHub Actions)
+        run: actionlint
       - name: shellcheck (scripts et tests)
         run: shellcheck -S warning -x scripts/*.sh tests/*.sh tests/commun/*.sh
+      - name: Tests unitaires (contrôle des droits, plages, ressource personnalisée)
+        run: |
+          pip install --quiet pytest pytest-cov
+          python -m pytest -q tests/unitaires --cov=scripts --cov-report=term
       - name: Chevauchement des plages d'adresses (sprint 05)
         run: set -o pipefail; scripts/verifier-cidr.sh | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -63,7 +69,8 @@ jobs:
       - name: cfn-guard (règles du projet)
         run: |
           curl -sSL "https://github.com/aws-cloudformation/cloudformation-guard/releases/download/${CFN_GUARD_VERSION}/cfn-guard-v3-x86_64-ubuntu-latest.tar.gz" | tar xz
-          ./cfn-guard-v3-*/cfn-guard validate -d templates -r policies/guard -o single-line-summary --show-summary fail
+          GUARD=$(echo cfn-guard-v3-*/cfn-guard)
+          "$GUARD" validate -d templates -r policies/guard -o single-line-summary --show-summary fail
       - name: Gitleaks (secrets dans tout l'historique)
         run: |
           curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar xz gitleaks
@@ -74,6 +81,62 @@ jobs:
           name: rapport-checkov
           path: checkov.xml
           if-no-files-found: ignore
+
+  sonarqube:
+    name: 2b · Qualité de code (SonarQube, rapport)
+    needs: qualite
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tests unitaires et couverture
+        run: |
+          pip install --quiet "cfn-lint>=1,<2" pytest pytest-cov
+          python -m pytest -q tests/unitaires --cov=scripts --cov-report=xml:coverage.xml --junitxml=tests-unitaires.xml
+      - name: Serveur SonarQube Community éphémère
+        run: |
+          docker run -d --name sonarqube -p 9000:9000 -e SONAR_ES_BOOTSTRAP_CHECKS_DISABLE=true sonarqube:community
+          for _ in $(seq 1 60); do [ "$(curl -s localhost:9000/api/system/status | jq -r .status)" = UP ] && break; sleep 5; done
+          MDP="$(openssl rand -hex 16)Aa1!"; echo "::add-mask::$MDP"
+          curl -sf -u admin:admin -X POST "localhost:9000/api/users/change_password" \
+            --data-urlencode login=admin --data-urlencode previousPassword=admin --data-urlencode "password=$MDP"
+          JETON=$(curl -sf -u "admin:$MDP" -X POST "localhost:9000/api/user_tokens/generate" -d name=ci -d type=GLOBAL_ANALYSIS_TOKEN | jq -r .token)
+          echo "::add-mask::$JETON"; echo "SONAR_TOKEN=$JETON" >> "$GITHUB_ENV"
+      - name: Analyse (Python, CloudFormation, workflows)
+        run: |
+          docker run --rm --network host -e SONAR_HOST_URL=http://localhost:9000 -e SONAR_TOKEN -v "$PWD:/usr/src" \
+            sonarsource/sonar-scanner-cli -Dsonar.projectKey=satom-leman-portail-TM -Dsonar.projectName="Portail Leman (TM)" \
+            -Dsonar.sources=scripts,templates,policies,.github -Dsonar.tests=tests \
+            -Dsonar.python.version=3.12 -Dsonar.python.coverage.reportPaths=coverage.xml \
+            -Dsonar.python.xunit.reportPath=tests-unitaires.xml -Dsonar.scm.disabled=false
+      - name: Export du rapport (mesures, quality gate, problèmes)
+        run: |
+          K=satom-leman-portail-TM; mkdir -p sonarqube
+          for _ in $(seq 1 30); do   # attend la fin du traitement de l'analyse par le serveur
+            [ "$(curl -s -u "$SONAR_TOKEN:" "localhost:9000/api/ce/component?component=$K" | jq -r '.current.status // empty')" = SUCCESS ] && break
+            sleep 5
+          done
+          curl -s -u "$SONAR_TOKEN:" "localhost:9000/api/qualitygates/project_status?projectKey=$K" > sonarqube/quality-gate.json
+          M=ncloc,bugs,vulnerabilities,security_hotspots,code_smells,coverage,duplicated_lines_density
+          M=$M,sqale_index,reliability_rating,security_rating,sqale_rating
+          curl -s -u "$SONAR_TOKEN:" "localhost:9000/api/measures/component?component=$K&metricKeys=$M" > sonarqube/mesures.json
+          curl -s -u "$SONAR_TOKEN:" "localhost:9000/api/issues/search?componentKeys=$K&ps=500&resolved=false" > sonarqube/problemes.json
+          {
+            echo "## SonarQube : $(jq -r .projectStatus.status sonarqube/quality-gate.json)"; echo
+            echo "| Mesure | Valeur |"; echo "|---|---|"
+            jq -r '.component.measures | sort_by(.metric)[] | "| \(.metric) | \(.value) |"' sonarqube/mesures.json
+            echo; echo "Problèmes ouverts par type : $(jq -r '[.issues[].type] | group_by(.) | map("\(.[0]) \(length)") | join(", ")' sonarqube/problemes.json)"
+          } | tee sonarqube/rapport.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rapport-sonarqube
+          path: sonarqube/
 
   sbom:
     name: 3 · SBOM
@@ -86,6 +149,14 @@ jobs:
           path: .
           format: spdx-json
           artifact-name: sbom.spdx.json
+          output-file: sbom.spdx.json
+      - name: SCA (Grype) sur le SBOM, échec à partir d'une vulnérabilité haute
+        uses: anchore/scan-action@v6
+        with:
+          sbom: sbom.spdx.json
+          fail-build: true
+          severity-cutoff: high
+          output-format: table
 
   deploiement-dev:
     name: 4 · Déploiement dev (change sets)
@@ -103,6 +174,7 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
           aws-region: ${{ env.AWS_REGION }}
           mask-aws-account-id: true
+          role-duration-seconds: 10800
       - name: Stacks dev
         env:
           # adresse des alertes (sujet SNS, sprint 12) : secret GitHub, paramètre NoEcho, jamais dans le dépôt
@@ -125,6 +197,7 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
           aws-region: ${{ env.AWS_REGION }}
           mask-aws-account-id: true
+          role-duration-seconds: 10800
       - run: tests/run.sh dev
       - uses: actions/upload-artifact@v4
         if: always()
@@ -147,6 +220,7 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
           aws-region: ${{ env.AWS_REGION }}
           mask-aws-account-id: true
+          role-duration-seconds: 10800
       - name: Stacks prod
         env:
           # adresse des alertes (sujet SNS, sprint 12) : secret GitHub, paramètre NoEcho, jamais dans le dépôt
@@ -176,6 +250,8 @@ jobs:
     permissions:
       id-token: write
       contents: read
+      actions: read          # historique des exécutions (DORA)
+      pull-requests: read    # premier commit de chaque PR (délai de mise en production)
     steps:
       - uses: actions/checkout@v4
       - uses: aws-actions/configure-aws-credentials@v4
@@ -183,9 +259,11 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
           aws-region: ${{ env.AWS_REGION }}
           mask-aws-account-id: true
+          role-duration-seconds: 10800
       - name: Dérive des stacks et indicateurs DORA
         env:
           RESULTAT_PROD: ${{ needs.deploiement-prod.result }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: scripts/controles.sh
       - uses: actions/upload-artifact@v4
         with:

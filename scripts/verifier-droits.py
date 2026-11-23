@@ -43,7 +43,7 @@ network-firewall:DescribeFirewallPolicy network-firewall:DescribeResourcePolicy 
 network-firewall:ListFirewallPolicies network-firewall:ListFirewalls network-firewall:ListRuleGroups""".split()
 
 # service de la CLI -> préfixe IAM
-SERVICES = {"elbv2": "elasticloadbalancing", "s3api": "s3", "logs": "logs"}
+SERVICES = {"elbv2": "elasticloadbalancing", "s3api": "s3", "logs": "logs", "configservice": "config"}
 # opérations de la CLI qui n'appellent pas une API du même nom
 SANS_DROIT = {("sts", "get-caller-identity"), ("configure", "*")}
 ATTENTES = {"cloudformation": "cloudformation:DescribeStacks", "ec2": None, "ssm": None}

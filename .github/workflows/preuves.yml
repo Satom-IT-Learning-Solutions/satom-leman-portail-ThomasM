@@ -1,0 +1,171 @@
+# Preuves mesurées (sprints 07 à 13) : lancées à la main, sur l'environnement de production (validation requise).
+# Chaque scénario dépose son tableau dans le résumé du run et dans l'artefact « preuves-<scénario> » (repris dans docs/mesures/).
+name: preuves
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: Scénario
+        type: choice
+        options: [charge, dast, lighthouse, cache, panne-cible, panne-prod, coupure-vpn, conformite, rto-dev]
+        default: charge
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preuves
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-north-1
+
+jobs:
+  preuve:
+    name: Preuve « ${{ inputs.scenario }} »
+    if: inputs.scenario != 'rto-dev'
+    runs-on: ubuntu-latest
+    environment: prod
+    timeout-minutes: 60
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+          role-duration-seconds: 10800
+      - uses: grafana/setup-k6-action@v1
+        if: inputs.scenario == 'charge' || inputs.scenario == 'panne-cible'
+      - name: dig
+        run: command -v dig || sudo apt-get install -y -q dnsutils
+      - name: Scénario ${{ inputs.scenario }}
+        run: scripts/preuves.sh "${{ inputs.scenario }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preuves-${{ inputs.scenario }}-${{ github.run_number }}
+          path: preuves/
+
+  # ------------- RTO / RPO : destruction puis reconstruction de dev depuis le dépôt (sprint 13, G5) -------------
+  rto-destruction:
+    name: RTO 1/4 · Destruction de dev (et des stacks communes qui en dépendent)
+    if: inputs.scenario == 'rto-dev'
+    runs-on: ubuntu-latest
+    environment: prod
+    timeout-minutes: 120
+    permissions:
+      id-token: write
+      contents: read
+    outputs:
+      t0: ${{ steps.t.outputs.t0 }}
+      t1: ${{ steps.f.outputs.t1 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+          role-duration-seconds: 10800
+      - id: t
+        run: echo "t0=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - run: scripts/detruire.sh dev | tee -a "$GITHUB_STEP_SUMMARY"
+      - id: f
+        run: echo "t1=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+  rto-dev:
+    name: RTO 2/4 · Reconstruction de dev depuis le dépôt, tests
+    needs: rto-destruction
+    runs-on: ubuntu-latest
+    environment: dev
+    timeout-minutes: 120
+    permissions:
+      id-token: write
+      contents: read
+    outputs:
+      t2: ${{ steps.f.outputs.t2 }}
+      tests: ${{ steps.tests.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+          role-duration-seconds: 10800
+      - name: Stacks dev
+        env:
+          PARAMS_SUPP: '{"EmailAlerte": ${{ toJSON(secrets.ALERTE_EMAIL) }}}'
+        run: scripts/deployer.sh dev
+      - id: f
+        run: echo "t2=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - id: tests
+        run: tests/run.sh dev
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rto-tests-dev-${{ github.run_number }}
+          path: tests/resultats-dev.md
+
+  rto-commun:
+    name: RTO 3/4 · Reconstruction des stacks communes, tests
+    needs: rto-dev
+    if: always() && needs.rto-dev.result == 'success'
+    runs-on: ubuntu-latest
+    environment: prod
+    timeout-minutes: 120
+    permissions:
+      id-token: write
+      contents: read
+    outputs:
+      t3: ${{ steps.f.outputs.t3 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+          role-duration-seconds: 10800
+      - run: scripts/deployer.sh commun
+      - id: f
+        run: echo "t3=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - run: command -v dig || sudo apt-get install -y -q dnsutils
+      - run: tests/run.sh commun
+
+  rto-bilan:
+    name: RTO 4/4 · Bilan RTO / RPO
+    needs: [rto-destruction, rto-dev, rto-commun]
+    if: always() && needs.rto-destruction.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Bilan
+        env:
+          T0: ${{ needs.rto-destruction.outputs.t0 }}
+          T1: ${{ needs.rto-destruction.outputs.t1 }}
+          T2: ${{ needs.rto-dev.outputs.t2 }}
+          T3: ${{ needs.rto-commun.outputs.t3 }}
+          TESTS: ${{ needs.rto-dev.outputs.tests }}
+        run: |
+          m() { [ -n "$2" ] && [ -n "$1" ] && echo "$(( ($2 - $1) / 60 )) min $(( ($2 - $1) % 60 )) s" || echo "non mesuré"; }
+          mkdir -p preuves
+          {
+            echo "## Preuve : reprise de dev depuis le dépôt — $(date -u +'%Y-%m-%d %H:%M UTC') — ${GITHUB_SHA:0:7}"; echo
+            echo "| Mesure | Valeur |"; echo "|---|---|"
+            echo "| Destruction de dev et des stacks communes | $(m "$T0" "$T1") |"
+            echo "| **RTO de dev** : reconstruction depuis le dépôt jusqu'au service rendu | **$(m "$T1" "$T2")** |"
+            echo "| Tests de dev après reconstruction | ${TESTS:-non lancés} |"
+            echo "| Reconstruction des stacks communes (peering, TGW, VPN, Direct Connect, DNS) | $(m "$T2" "$T3") |"
+            echo "| Total, de la destruction au retour complet | $(m "$T0" "$T3") |"
+            echo "| **RPO** de la configuration | **0** : tout l'état est dans Git (templates, paramètres) ; aucune donnée applicative persistée |"
+            echo "| RPO des journaux de dev | perdus à la destruction volontaire (flux, pare-feu, WAF) : risque accepté, ADR 0018 |"
+          } | tee preuves/rto-dev.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preuves-rto-dev-${{ github.run_number }}
+          path: preuves/

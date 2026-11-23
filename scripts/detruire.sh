@@ -22,7 +22,13 @@ for ENV in "${LISTE[@]}"; do
     aws cloudformation describe-stacks --stack-name "$STACK" >/dev/null 2>&1 || { echo "· ${STACK} absente"; continue; }
     DEBUT=$(date +%s)
     aws cloudformation delete-stack --stack-name "$STACK"
-    aws cloudformation wait stack-delete-complete --stack-name "$STACK"
+    if ! aws cloudformation wait stack-delete-complete --stack-name "$STACK"; then
+      echo "✗ ${STACK} : suppression en échec, premiers événements en erreur" >&2
+      aws cloudformation describe-stack-events --stack-name "$STACK" \
+        --query "reverse(StackEvents[?ResourceStatus=='DELETE_FAILED'])[:5].[LogicalResourceId,ResourceStatusReason]" --output text \
+        | sed -E 's/[0-9]{12}/<compte>/g' >&2
+      exit 1
+    fi
     echo "✓ ${STACK} supprimée en $(( $(date +%s) - DEBUT )) s"
   done
 done

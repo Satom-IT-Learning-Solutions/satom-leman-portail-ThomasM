@@ -53,7 +53,7 @@ Resources:
     Properties:
       RoleName: satom-github-deploy-TM
       Description: Role de la pipeline GitHub (OIDC) - change sets, tests et preuves
-      MaxSessionDuration: 3600
+      MaxSessionDuration: 10800    # 3 h : la prod puis les stacks communes (VPN, Direct Connect) depassent 1 h
       ManagedPolicyArns:
         # Reachability Analyzer lit les composants du chemin dans EC2, ELB et Network Firewall (lecture seule)
         - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonVPCReachabilityAnalyzerFullAccessPolicy
@@ -123,6 +123,13 @@ Resources:
                   - logs:DescribeResourcePolicies
                   - logs:ListLogDeliveries      # lecture de la journalisation de Network Firewall (T04.7)
                   - logs:GetLogDelivery
+                  - guardduty:List*                 # preuves de conformite (sprint 12), lecture seule
+                  - guardduty:Get*
+                  - securityhub:Describe*
+                  - securityhub:Get*
+                  - securityhub:List*
+                  - config:Describe*
+                  - config:Get*
                   - secretsmanager:DescribeSecret   # metadonnees seulement (rotation, tags), jamais la valeur
                   - secretsmanager:ListSecrets
                   - sns:ListTopics
