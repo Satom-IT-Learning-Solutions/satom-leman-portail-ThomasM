@@ -142,11 +142,17 @@ jobs:
           scripts/deployer.sh prod
       - name: Tests prod (configuration ; mesures payantes réservées à dev, ADR 0008)
         run: SONDES=0 tests/run.sh prod
+      - name: Stacks communes (relient dev et prod)
+        run: |
+          echo "| Stack | Résultat |" >> "$GITHUB_STEP_SUMMARY"; echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          scripts/deployer.sh commun
+      - name: Tests des stacks communes (mesures)
+        run: tests/run.sh commun
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: tests-prod
-          path: tests/resultats-prod.md
+          path: tests/resultats-*.md
 
   controles:
     name: 7 · Contrôles après déploiement et journal

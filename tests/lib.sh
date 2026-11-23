@@ -1,13 +1,31 @@
 #!/usr/bin/env bash
 # Fonctions communes des tests (sourcées par tests/NN-*.sh). Aucun ARN ni ID de compte n'est écrit.
 set -uo pipefail
-ENV=${ENV:?ENV=dev|prod}
+ENV=${ENV:?ENV=dev|prod|commun}
 RAPPORT=${RAPPORT:-/dev/stdout}
 SONDES=${SONDES:-1}          # 0 : saute les analyses Reachability Analyzer (0,10 USD chacune)
 P=$(jq -r . "parameters/${ENV}.json")
 param() { jq -r --arg k "$1" '.[$k]' <<<"$P"; }
 sortie() { aws cloudformation describe-stacks --stack-name "satom-${ENV}-$1-TM" \
              --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue | [0]" --output text 2>/dev/null; }
+sortie_de() { aws cloudformation describe-stacks --stack-name "satom-$1-$2-TM" \
+               --query "Stacks[0].Outputs[?OutputKey=='$3'].OutputValue | [0]" --output text 2>/dev/null; }   # env, couche, clé
+instance() { aws ec2 describe-instances --filters "Name=tag:Name,Values=$1" Name=instance-state-name,Values=running \
+               --query 'Reservations[0].Instances[0].InstanceId' --output text; }                            # nom → ID
+attendre_ssm() {  # ID d'instance : attend qu'elle soit joignable par SSM (agent en ligne), 5 minutes au plus
+  for _ in $(seq 1 30); do
+    [ "$(aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$1" --query 'InstanceInformationList[0].PingStatus' --output text 2>/dev/null)" = Online ] && return 0
+    sleep 10; done; return 1
+}
+sur_instance() {  # ID d'instance, commandes shell → sortie standard (SSM Run Command, sans port SSH)
+  local c s
+  c=$(aws ssm send-command --instance-ids "$1" --document-name AWS-RunShellScript --timeout-seconds 120 \
+        --parameters "$(jq -nc --arg s "$2" '{commands:[$s]}')" --query Command.CommandId --output text) || return 1
+  for _ in $(seq 1 40); do
+    s=$(aws ssm get-command-invocation --command-id "$c" --instance-id "$1" --query Status --output text 2>/dev/null)
+    case "$s" in Success|Failed|TimedOut|Cancelled) break ;; esac; sleep 3; done
+  aws ssm get-command-invocation --command-id "$c" --instance-id "$1" --query StandardOutputContent --output text | tr -d '\r' | sed -e 's/[[:space:]]*$//'
+}
 verifie() {   # id, libellé, attendu, obtenu
   local r=OK raison=""; [ "$3" = "$4" ] || { r=ÉCHEC; echo "ECHEC $1" >> "${ECHECS:-/dev/null}"; }
   [ -s "$RAISON_FICHIER" ] && { raison=$(tr '\n' ' ' < "$RAISON_FICHIER" | sed 's/ *$//'); : > "$RAISON_FICHIER"; }
