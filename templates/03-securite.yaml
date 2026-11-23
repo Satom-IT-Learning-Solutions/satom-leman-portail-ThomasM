@@ -1,0 +1,356 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  SatomCloudNetwork - sprint 03 : Security Groups (web, app, administration) et NACL publique et privee,
+  selon la matrice des flux du module 3, etendue aux deux zones et a la sortie par la NAT.
+
+Metadata:
+  Version: "1.0"
+  Sprint: "03"
+
+Parameters:
+  Environnement:
+    Type: String
+    AllowedValues: [dev, prod]
+  CidrCornavin:
+    Type: String
+    Default: 192.168.10.0/24
+    Description: Reseau du siege de Cornavin (administration SSH)
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+
+Resources:
+  # ====================== Security Groups ======================
+  SgAdmin:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub admin-${Environnement}-leman-TM
+      GroupDescription: Endpoint d administration - aucune entree, SSH sortant vers le VPC
+      VpcId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-VpcId
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: !ImportValue
+            Fn::Sub: satom-${Environnement}-vpc-TM-CidrVpc
+          Description: SSH vers les instances du VPC
+      Tags:
+        - Key: Name
+          Value: !Sub sg-admin-${Environnement}-TM
+
+  SgWeb:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub web-${Environnement}-leman-TM
+      GroupDescription: Serveurs web - HTTPS public, SSH d administration
+      VpcId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: HTTPS des conseillers
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: !Ref CidrCornavin
+          Description: SSH depuis le siege de Cornavin
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: Mises a jour HTTPS
+      Tags:
+        - Key: Name
+          Value: !Sub sg-web-${Environnement}-TM
+
+  SgApp:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub app-${Environnement}-leman-TM
+      GroupDescription: Serveurs applicatifs - 8080 et SSH depuis le web et l administration
+      VpcId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-VpcId
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: Mises a jour HTTPS par la NAT
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+          Description: Depots HTTP par la NAT
+      Tags:
+        - Key: Name
+          Value: !Sub sg-app-${Environnement}-TM
+
+  # Regles croisees : ressources separees pour eviter une dependance circulaire
+  WebDepuisAdmin22:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref SgWeb
+      IpProtocol: tcp
+      FromPort: 22
+      ToPort: 22
+      SourceSecurityGroupId: !Ref SgAdmin
+      Description: SSH depuis l endpoint d administration
+  WebVersApp8080:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !Ref SgWeb
+      IpProtocol: tcp
+      FromPort: 8080
+      ToPort: 8080
+      DestinationSecurityGroupId: !Ref SgApp
+      Description: Appel applicatif vers app
+  WebVersApp22:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !Ref SgWeb
+      IpProtocol: tcp
+      FromPort: 22
+      ToPort: 22
+      DestinationSecurityGroupId: !Ref SgApp
+      Description: Rebond SSH vers app
+  AppDepuisWeb8080:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref SgApp
+      IpProtocol: tcp
+      FromPort: 8080
+      ToPort: 8080
+      SourceSecurityGroupId: !Ref SgWeb
+      Description: Appel applicatif depuis web
+  AppDepuisWeb22:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref SgApp
+      IpProtocol: tcp
+      FromPort: 22
+      ToPort: 22
+      SourceSecurityGroupId: !Ref SgWeb
+      Description: Rebond SSH depuis web
+  AppDepuisAdmin22:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref SgApp
+      IpProtocol: tcp
+      FromPort: 22
+      ToPort: 22
+      SourceSecurityGroupId: !Ref SgAdmin
+      Description: SSH depuis l endpoint d administration
+
+  # ====================== NACL publique ======================
+  # Ports ephemeres depuis Internet decoupes autour de 3389 (aucun port d administration ouvert a 0.0.0.0/0)
+  NaclPublique:
+    Type: AWS::EC2::NetworkAcl
+    Properties:
+      VpcId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-VpcId
+      Tags:
+        - Key: Name
+          Value: !Sub nacl-public-${Environnement}-TM
+
+  PubIn100Https:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties: {NetworkAclId: !Ref NaclPublique, RuleNumber: 100, Egress: false, Protocol: 6, RuleAction: allow, CidrBlock: 0.0.0.0/0, PortRange: {From: 443, To: 443}}
+  PubIn110SshVpc:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref NaclPublique
+      RuleNumber: 110
+      Egress: false
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrVpc"}
+      PortRange: {From: 22, To: 22}
+  PubIn120SshCornavin:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties: {NetworkAclId: !Ref NaclPublique, RuleNumber: 120, Egress: false, Protocol: 6, RuleAction: allow, CidrBlock: !Ref CidrCornavin, PortRange: {From: 22, To: 22}}
+  PubIn130HttpVersNat:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref NaclPublique
+      RuleNumber: 130
+      Egress: false
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrVpc"}
+      PortRange: {From: 80, To: 80}
+  PubIn140EphemeresA:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties: {NetworkAclId: !Ref NaclPublique, RuleNumber: 140, Egress: false, Protocol: 6, RuleAction: allow, CidrBlock: 0.0.0.0/0, PortRange: {From: 1024, To: 3388}}
+  PubIn150EphemeresB:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties: {NetworkAclId: !Ref NaclPublique, RuleNumber: 150, Egress: false, Protocol: 6, RuleAction: allow, CidrBlock: 0.0.0.0/0, PortRange: {From: 3390, To: 65535}}
+  PubIn160EphemeresVpc:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref NaclPublique
+      RuleNumber: 160
+      Egress: false
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrVpc"}
+      PortRange: {From: 3389, To: 3389}
+
+  PubOut100Ephemeres:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties: {NetworkAclId: !Ref NaclPublique, RuleNumber: 100, Egress: true, Protocol: 6, RuleAction: allow, CidrBlock: 0.0.0.0/0, PortRange: {From: 1024, To: 65535}}
+  PubOut110SshPrive1a:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref NaclPublique
+      RuleNumber: 110
+      Egress: true
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrPrive1a"}
+      PortRange: {From: 22, To: 22}
+  PubOut111SshPrive1b:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref NaclPublique
+      RuleNumber: 111
+      Egress: true
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrPrive1b"}
+      PortRange: {From: 22, To: 22}
+  PubOut120AppPrive1a:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref NaclPublique
+      RuleNumber: 120
+      Egress: true
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrPrive1a"}
+      PortRange: {From: 8080, To: 8080}
+  PubOut121AppPrive1b:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref NaclPublique
+      RuleNumber: 121
+      Egress: true
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrPrive1b"}
+      PortRange: {From: 8080, To: 8080}
+  PubOut130Https:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties: {NetworkAclId: !Ref NaclPublique, RuleNumber: 130, Egress: true, Protocol: 6, RuleAction: allow, CidrBlock: 0.0.0.0/0, PortRange: {From: 443, To: 443}}
+  PubOut140Http:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties: {NetworkAclId: !Ref NaclPublique, RuleNumber: 140, Egress: true, Protocol: 6, RuleAction: allow, CidrBlock: 0.0.0.0/0, PortRange: {From: 80, To: 80}}
+
+  AssocNaclPublic1a:
+    Type: AWS::EC2::SubnetNetworkAclAssociation
+    Properties:
+      NetworkAclId: !Ref NaclPublique
+      SubnetId: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-SubPublic1a"}
+  AssocNaclPublic1b:
+    Type: AWS::EC2::SubnetNetworkAclAssociation
+    Properties:
+      NetworkAclId: !Ref NaclPublique
+      SubnetId: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-SubPublic1b"}
+
+  # ====================== NACL privee ======================
+  NaclPrivee:
+    Type: AWS::EC2::NetworkAcl
+    Properties:
+      VpcId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-VpcId
+      Tags:
+        - Key: Name
+          Value: !Sub nacl-prive-${Environnement}-TM
+
+  PrvIn100AppPublic1a:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref NaclPrivee
+      RuleNumber: 100
+      Egress: false
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrPublic1a"}
+      PortRange: {From: 8080, To: 8080}
+  PrvIn101AppPublic1b:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref NaclPrivee
+      RuleNumber: 101
+      Egress: false
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrPublic1b"}
+      PortRange: {From: 8080, To: 8080}
+  PrvIn110SshVpc:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref NaclPrivee
+      RuleNumber: 110
+      Egress: false
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrVpc"}
+      PortRange: {From: 22, To: 22}
+  PrvIn120EphemeresA:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties: {NetworkAclId: !Ref NaclPrivee, RuleNumber: 120, Egress: false, Protocol: 6, RuleAction: allow, CidrBlock: 0.0.0.0/0, PortRange: {From: 1024, To: 3388}}
+  PrvIn130EphemeresB:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties: {NetworkAclId: !Ref NaclPrivee, RuleNumber: 130, Egress: false, Protocol: 6, RuleAction: allow, CidrBlock: 0.0.0.0/0, PortRange: {From: 3390, To: 65535}}
+
+  PrvOut100EphemeresVpc:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !Ref NaclPrivee
+      RuleNumber: 100
+      Egress: true
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrVpc"}
+      PortRange: {From: 1024, To: 65535}
+  PrvOut110Https:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties: {NetworkAclId: !Ref NaclPrivee, RuleNumber: 110, Egress: true, Protocol: 6, RuleAction: allow, CidrBlock: 0.0.0.0/0, PortRange: {From: 443, To: 443}}
+  PrvOut120Http:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties: {NetworkAclId: !Ref NaclPrivee, RuleNumber: 120, Egress: true, Protocol: 6, RuleAction: allow, CidrBlock: 0.0.0.0/0, PortRange: {From: 80, To: 80}}
+
+  AssocNaclPrive1a:
+    Type: AWS::EC2::SubnetNetworkAclAssociation
+    Properties:
+      NetworkAclId: !Ref NaclPrivee
+      SubnetId: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-SubPrive1a"}
+  AssocNaclPrive1b:
+    Type: AWS::EC2::SubnetNetworkAclAssociation
+    Properties:
+      NetworkAclId: !Ref NaclPrivee
+      SubnetId: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-SubPrive1b"}
+
+Outputs:
+  SgAdmin:
+    Value: !Ref SgAdmin
+    Export:
+      Name: !Sub ${AWS::StackName}-SgAdmin
+  SgWeb:
+    Value: !Ref SgWeb
+    Export:
+      Name: !Sub ${AWS::StackName}-SgWeb
+  SgApp:
+    Value: !Ref SgApp
+    Export:
+      Name: !Sub ${AWS::StackName}-SgApp
+  NaclPublique:
+    Value: !Ref NaclPublique
+    Export:
+      Name: !Sub ${AWS::StackName}-NaclPublique
+  NaclPrivee:
+    Value: !Ref NaclPrivee
+    Export:
+      Name: !Sub ${AWS::StackName}-NaclPrivee
