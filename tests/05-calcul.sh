@@ -27,8 +27,10 @@ verifie T05.7 "Mesure : web-02 (1b) → app-01 (1a) sur 8080" "ok" \
 verifie T05.8 "Mesure : domaine de la liste blanche joignable (S3 régional, HTTPS)" "joignable" \
   "$(code "$(sur_instance "$A1" "curl -s -o /dev/null -m 10 -w '%{http_code}' https://s3.eu-north-1.amazonaws.com")")"
 LG=$(sortie parefeu JournauxAlertes); R=absent
-for _ in $(seq 1 60); do   # livraison mesurée le 23.11 : plus de 5 minutes entre le refus et l'événement dans CloudWatch Logs
+# --output json obligatoire : en texte, la CLI applique --query page par page, et filter-log-events renvoie souvent
+# des pages vides (n vaudrait alors « 0 0 1 », que le test numérique rejetait en silence : cause des deux échecs de T05.10)
+for _ in $(seq 1 60); do   # les alertes arrivent dans CloudWatch Logs avec quelques minutes de retard
   n=$(aws logs filter-log-events --log-group-name "$LG" --start-time "$DEBUT" \
-        --filter-pattern "\"blocked\" \"${IPA}\"" --query 'length(events[])' --output text)
+        --filter-pattern "\"blocked\" \"${IPA}\"" --output json --query 'events[].eventId' | jq length)
   [ "${n:-0}" -gt 0 ] 2>/dev/null && { R=journalisé; break; }; sleep 10; done
 verifie T05.10 "Refus journalisés par le pare-feu (alerte, source app-01)" "journalisé" "$R"
