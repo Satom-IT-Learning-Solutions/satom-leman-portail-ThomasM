@@ -18,18 +18,13 @@ verifie C01.5 "Mesure : dev-01 → app-01 (prod) sur 8080" "ok" \
   "$(sur_instance "$D" "curl -s -m 5 http://${IPA}:8080/sante" | jq -r '.etat // empty' 2>/dev/null)"
 verifie C01.6 "Mesure : dev-01 → web-01 (prod) sur 22 refusé" "refusé" \
   "$(sur_instance "$D" "timeout 5 bash -c '</dev/tcp/${IPW}/22' 2>/dev/null && echo ouvert || echo refusé")"
-# Référence « avant » du sprint 06 : charge légère par le peering (5 utilisateurs virtuels, 30 s, environ 50 requêtes/s), latence mesurée par k6
-K6=$(sur_instance "$D" "command -v k6 >/dev/null || { echo absent; exit 0; }
-cat > /tmp/charge.js <<'FIN'
-import http from 'k6/http';
-import { sleep } from 'k6';
-export const options = { vus: 5, duration: '30s' };
-export default function () { http.get('http://${IPA}:8080/sante'); sleep(0.1); }
-FIN
-k6 run -q --summary-export /tmp/k6.json /tmp/charge.js >/dev/null 2>&1; cat /tmp/k6.json")
-if [ "$K6" = absent ] || ! jq -e . >/dev/null 2>&1 <<<"$K6"; then R="k6 indisponible"
-else
-  R=$(jq -r '"échecs \(.metrics.http_req_failed.value * 100 | floor) %"' <<<"$K6")
-  jq -r '"chemin peering : \(.metrics.http_reqs.count) requêtes, médiane \(.metrics.http_req_duration.med*100|round/100) ms, p95 \(.metrics.http_req_duration["p(95)"]*100|round/100) ms"' <<<"$K6" > "$RAISON_FICHIER"
+# Référence « avant » du sprint 06, tant que le TGW n'existe pas. Ensuite, app-01 est joint par le TGW (mesure C02.7)
+# et la référence peering reste dans tests/commun/reference-k6.json.
+if [ -z "$(sortie tgw TgwId | sed '/^None$/d')" ]; then
+  K6=$(charge_k6 "$D" "http://${IPA}:8080/sante")
+  if jq -e .metrics >/dev/null 2>&1 <<<"$K6"; then
+    R=$(jq -r '"échecs \(.metrics.http_req_failed.value * 100 | floor) %"' <<<"$K6")
+    echo "chemin peering : $(resume_k6 <<<"$K6")" > "$RAISON_FICHIER"
+  else R="k6 indisponible"; fi
+  verifie C01.7 "Charge k6 dev-01 → app-01 par le peering (référence avant TGW)" "échecs 0 %" "$R"
 fi
-verifie C01.7 "Charge k6 dev-01 → app-01 par le peering (référence avant TGW)" "échecs 0 %" "$R"

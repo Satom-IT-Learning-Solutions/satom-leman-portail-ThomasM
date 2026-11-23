@@ -1,0 +1,130 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  SatomCloudNetwork - sprint 06 : Transit Gateway tgw-leman (ASN 64512), une table de routage par environnement,
+  sans propagation entre environnements. Seul le chemin dev-01 <-> app-01 y passe (routes plus specifiques que le peering).
+
+Metadata:
+  Version: "1.0"
+  Sprint: "06"
+  # Separation des environnements (ADR 0011) : association et propagation par defaut desactivees ; chaque
+  # attachement est associe a la table de son environnement ; une table ne contient que des routes statiques
+  # vers le seul sous-reseau autorise de l'autre environnement. Le VPN (sprint 07) propagera ses routes dans les deux.
+
+Resources:
+  Tgw:
+    Type: AWS::EC2::TransitGateway
+    Properties:
+      Description: Routage central entre VPC et sites du Groupe Leman Finance
+      AmazonSideAsn: 64512
+      DefaultRouteTableAssociation: disable
+      DefaultRouteTablePropagation: disable
+      AutoAcceptSharedAttachments: disable
+      DnsSupport: enable
+      VpnEcmpSupport: enable
+      Tags:
+        - Key: Name
+          Value: tgw-leman-TM
+
+  # ====================== Attachements ======================
+  # dev : sous-reseaux publics (ceux de dev-01) ; prod : sous-reseaux prives (ceux d'app-01)
+  AttachementDev:
+    Type: AWS::EC2::TransitGatewayVpcAttachment
+    Properties:
+      TransitGatewayId: !Ref Tgw
+      VpcId: !ImportValue satom-dev-vpc-TM-VpcId
+      SubnetIds:
+        - !ImportValue satom-dev-vpc-TM-SubPublic1a
+        - !ImportValue satom-dev-vpc-TM-SubPublic1b
+      Tags:
+        - Key: Name
+          Value: tgw-attach-dev-TM
+  AttachementProd:
+    Type: AWS::EC2::TransitGatewayVpcAttachment
+    Properties:
+      TransitGatewayId: !Ref Tgw
+      VpcId: !ImportValue satom-prod-vpc-TM-VpcId
+      SubnetIds:
+        - !ImportValue satom-prod-vpc-TM-SubPrive1a
+        - !ImportValue satom-prod-vpc-TM-SubPrive1b
+      Tags:
+        - Key: Name
+          Value: tgw-attach-prod-TM
+
+  # ====================== Tables de routage du TGW, une par environnement ======================
+  TableDev:
+    Type: AWS::EC2::TransitGatewayRouteTable
+    Properties:
+      TransitGatewayId: !Ref Tgw
+      Tags:
+        - Key: Name
+          Value: tgw-rtb-dev-TM
+  TableProd:
+    Type: AWS::EC2::TransitGatewayRouteTable
+    Properties:
+      TransitGatewayId: !Ref Tgw
+      Tags:
+        - Key: Name
+          Value: tgw-rtb-prod-TM
+
+  AssociationDev:
+    Type: AWS::EC2::TransitGatewayRouteTableAssociation
+    Properties:
+      TransitGatewayAttachmentId: !Ref AttachementDev
+      TransitGatewayRouteTableId: !Ref TableDev
+  AssociationProd:
+    Type: AWS::EC2::TransitGatewayRouteTableAssociation
+    Properties:
+      TransitGatewayAttachmentId: !Ref AttachementProd
+      TransitGatewayRouteTableId: !Ref TableProd
+
+  # dev ne voit que le sous-reseau d'app-01 ; prod ne voit que celui de dev-01
+  TgwDevVersAppProd:
+    Type: AWS::EC2::TransitGatewayRoute
+    Properties:
+      TransitGatewayRouteTableId: !Ref TableDev
+      DestinationCidrBlock: !ImportValue satom-prod-vpc-TM-CidrPrive1a
+      TransitGatewayAttachmentId: !Ref AttachementProd
+  TgwProdVersPosteDev:
+    Type: AWS::EC2::TransitGatewayRoute
+    Properties:
+      TransitGatewayRouteTableId: !Ref TableProd
+      DestinationCidrBlock: !ImportValue satom-dev-vpc-TM-CidrPublic1a
+      TransitGatewayAttachmentId: !Ref AttachementDev
+
+  # ====================== Routes des VPC : plus specifiques que celles du peering (/24 contre /16) ======================
+  RouteDevVersTgw:
+    Type: AWS::EC2::Route
+    DependsOn: AssociationDev
+    Properties:
+      RouteTableId: !ImportValue satom-dev-routage-TM-RtPublic
+      DestinationCidrBlock: !ImportValue satom-prod-vpc-TM-CidrPrive1a
+      TransitGatewayId: !Ref Tgw
+  RouteProdVersTgw:
+    Type: AWS::EC2::Route
+    DependsOn: AssociationProd
+    Properties:
+      RouteTableId: !ImportValue satom-prod-routage-TM-RtPrive
+      DestinationCidrBlock: !ImportValue satom-dev-vpc-TM-CidrPublic1a
+      TransitGatewayId: !Ref Tgw
+
+Outputs:
+  TgwId:
+    Value: !Ref Tgw
+    Export:
+      Name: !Sub ${AWS::StackName}-TgwId
+  AttachementDev:
+    Value: !Ref AttachementDev
+    Export:
+      Name: !Sub ${AWS::StackName}-AttachementDev
+  AttachementProd:
+    Value: !Ref AttachementProd
+    Export:
+      Name: !Sub ${AWS::StackName}-AttachementProd
+  TableDev:
+    Value: !Ref TableDev
+    Export:
+      Name: !Sub ${AWS::StackName}-TableDev
+  TableProd:
+    Value: !Ref TableProd
+    Export:
+      Name: !Sub ${AWS::StackName}-TableProd

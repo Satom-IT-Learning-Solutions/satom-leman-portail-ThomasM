@@ -30,6 +30,19 @@ sur_instance() {  # ID d'instance, commandes shell → sortie standard (SSM Run 
     case "$s" in Success|Failed|TimedOut|Cancelled) break ;; esac; sleep 3; done
   aws ssm get-command-invocation --command-id "$c" --instance-id "$1" --query StandardOutputContent --output text | tr -d '\r' | sed -e 's/[[:space:]]*$//'
 }
+charge_k6() {  # instance, URL → résumé JSON de k6 (5 utilisateurs virtuels, 30 s, ~50 req/s) ou « absent »
+  sur_instance "$1" "command -v k6 >/dev/null || { echo absent; exit 0; }
+cat > /tmp/charge.js <<'FIN'
+import http from 'k6/http';
+import { sleep } from 'k6';
+export const options = { vus: 5, duration: '30s' };
+export default function () { http.get('$2'); sleep(0.1); }
+FIN
+k6 run -q --summary-export /tmp/k6.json /tmp/charge.js >/dev/null 2>&1; cat /tmp/k6.json"
+}
+resume_k6() {  # JSON k6 → « N requêtes, médiane X ms, p95 Y ms »
+  jq -r '"\(.metrics.http_reqs.count) requêtes, médiane \(.metrics.http_req_duration.med*100|round/100) ms, p95 \(.metrics.http_req_duration["p(95)"]*100|round/100) ms"'
+}
 verifie() {   # id, libellé, attendu, obtenu
   local r=OK raison=""; [ "$3" = "$4" ] || { r=ÉCHEC; echo "ECHEC $1" >> "${ECHECS:-/dev/null}"; }
   [ -s "$RAISON_FICHIER" ] && { raison=$(tr '\n' ' ' < "$RAISON_FICHIER" | sed 's/ *$//'); : > "$RAISON_FICHIER"; }
@@ -66,6 +79,9 @@ atteignable() {  # source, destination, protocole, [port] → True ou False (Rea
       --query 'NetworkInsightsAnalyses[0].[StatusMessage, join(`, `, Explanations[].ExplanationCode || `[]`)]' --output text \
       | sed -E 's/[0-9]{12}/<compte>/g; s/^None[[:space:]]*//; s/[[:space:]]+/ /g' > "$RAISON_FICHIER"
   fi
+  # CHEMIN_FICHIER (facultatif) : liste des composants traversés à l'aller (vpce-, tgw-attach-, tgw-rtb-...)
+  [ -n "${CHEMIN_FICHIER:-}" ] && aws ec2 describe-network-insights-analyses --network-insights-analysis-ids "$analyse" \
+      --query 'NetworkInsightsAnalyses[0].ForwardPathComponents[].Component.Id' --output text | tr '\t' '\n' | sed '/^None$/d' > "$CHEMIN_FICHIER"
   aws ec2 delete-network-insights-analysis --network-insights-analysis-id "$analyse" >/dev/null 2>&1
   aws ec2 delete-network-insights-path --network-insights-path-id "$chemin" >/dev/null 2>&1
   [[ $etat == succeeded* ]] && echo "${etat##*[[:space:]]}" || echo "analyse-${etat%%[[:space:]]*}"
