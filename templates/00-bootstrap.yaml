@@ -5,7 +5,7 @@ Description: >-
   Deploye depuis CloudShell, stack socle-satom-TM (hors du perimetre satom-*-TM de la pipeline).
 
 Metadata:
-  Version: "2.0"
+  Version: "2.1"
   Sprint: "00"
   Perimetre: droits des sprints 01 a 13
 
@@ -119,6 +119,12 @@ Resources:
                 Action:
                   - ec2:Describe*
                   - logs:DescribeLogGroups
+                  - logs:DescribeLogStreams
+                  - logs:DescribeResourcePolicies
+                  - logs:ListLogDeliveries      # lecture de la journalisation de Network Firewall (T04.7)
+                  - logs:GetLogDelivery
+                  - secretsmanager:DescribeSecret   # metadonnees seulement (rotation, tags), jamais la valeur
+                  - sns:ListTopics
                   - kms:DescribeKey
                   - kms:GetKeyRotationStatus
                   - network-firewall:Describe*
