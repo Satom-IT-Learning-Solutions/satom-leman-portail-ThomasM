@@ -141,6 +141,12 @@ Resources:
                   - ssm:ListCommandInvocations
                   - ssm:ListCommands
                 Resource: "*"
+              - Sid: AmiPubliquesParSsm      # parametres AWS::SSM::Parameter::Value<...> resolus avec les droits de l'appelant
+                Effect: Allow
+                Action:
+                  - ssm:GetParameters
+                  - ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/*
               - Sid: SondesReachabilityAnalyzer
                 Effect: Allow
                 Action:
@@ -331,6 +337,9 @@ Resources:
                 Resource:
                   - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/satom/*
                   - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:aws-waf-logs-satom*
+                  # journaux livres par les services (Network Firewall) : le prefixe /aws/vendedlogs/ evite de faire
+                  # grossir la politique de ressource CloudWatch Logs du compte, partagee par toute la classe (5 120 caracteres)
+                  - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/vendedlogs/satom/*
               - Sid: LivraisonDesJournauxDeService
                 Effect: Allow
                 Action:
