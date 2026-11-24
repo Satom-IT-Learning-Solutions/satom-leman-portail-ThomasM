@@ -27,4 +27,5 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
           aws-region: eu-north-1
           mask-aws-account-id: true
+          role-duration-seconds: 10800
       - run: scripts/detruire.sh "${{ inputs.environnement }}" | tee -a "$GITHUB_STEP_SUMMARY"
