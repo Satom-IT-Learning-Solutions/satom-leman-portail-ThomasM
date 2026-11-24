@@ -13,3 +13,7 @@ Le socle reçoit en une fois les droits des sprints 04 à 13, pour ne redéploye
 - rôle de déploiement : lecture des services et commandes de test SSM sur les seules instances taguées `Equipe=TM`.
 
 Checkov signale les actions de création sans restriction de ressource (CKV_AWS_109, CKV_AWS_111) : ces actions n'acceptent pas de restriction avant que la ressource existe. Contrôle ignoré avec justification ; le risque résiduel est couvert par la relecture des PR et la protection de `main`.
+
+## Révision du 24.11 : renommage du dépôt
+
+Le dépôt a été renommé (`satom-leman-portail-thomas` → `satom-leman-portail-ThomasM`). Le sujet OIDC « immuable » de l'organisation contient les noms **et** les identifiants (`organisation@id/dépôt@id`), et les noms suivent le renommage. La condition de confiance ne vérifie donc plus que les identifiants : `repo:Satom-IT-Learning-Solutions@155011971/*@1468478058:…`. Un nom de dépôt ne peut contenir ni `@` ni `:` ; le joker ne peut donc correspondre qu'à ce dépôt, quel que soit son nom.

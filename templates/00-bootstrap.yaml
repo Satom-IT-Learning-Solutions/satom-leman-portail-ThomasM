@@ -5,18 +5,19 @@ Description: >-
   Deploye depuis CloudShell, stack socle-satom-TM (hors du perimetre satom-*-TM de la pipeline).
 
 Metadata:
-  Version: "3.0"
+  Version: "3.1"
   Sprint: "00"
   Perimetre: droits des sprints 01 a 13
 
 Parameters:
   DepotGithub:
     Type: String
-    Default: Satom-IT-Learning-Solutions@155011971/satom-leman-portail-thomas@1468478058
+    Default: Satom-IT-Learning-Solutions@155011971/*@1468478058
     Description: >-
-      Depot autorise a deployer, au format du sujet OIDC de l'organisation : organisation@id/depot@id
-      (sujet immuable, resiste a un renommage du depot ou de l'organisation)
-    AllowedPattern: '^[A-Za-z0-9_.-]+(@[0-9]+)?/[A-Za-z0-9_.-]+(@[0-9]+)?$'
+      Depot autorise a deployer, au format du sujet OIDC de l'organisation : organisation@id/depot@id. Les noms changent
+      avec un renommage (24.11 : thomas -> ThomasM), pas les identifiants : le nom du depot est donc un joker et seuls
+      les identifiants de l'organisation et du depot sont verifies (un nom de depot ne peut contenir ni @ ni :).
+    AllowedPattern: '^[A-Za-z0-9_.-]+@[0-9]+/([A-Za-z0-9_.-]+|\*)@[0-9]+$'
   CreerFournisseurOidc:
     Type: String
     AllowedValues: ["true", "false"]
