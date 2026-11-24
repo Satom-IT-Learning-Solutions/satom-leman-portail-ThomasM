@@ -146,7 +146,7 @@ Resources:
                           {"Name": "state", "Values": ["available"]}])["TransitGatewayAttachments"]
                       if not a:
                           raise RuntimeError("attachement Direct Connect introuvable")
-                      return cfnresponse.send(event, context, cfnresponse.SUCCESS,
+                      return repondre(event, context, "SUCCESS",
                                               {"AttachementId": a[0]["TransitGatewayAttachmentId"]}, p["DxGatewayId"] + "-tgw")
                   vpn = ec2.describe_vpn_connections(VpnConnectionIds=[p["VpnConnectionId"]])["VpnConnections"][0]
                   tunnels = {t["TunnelInsideCidr"]: t["OutsideIpAddress"] for t in vpn["Options"]["TunnelOptions"]}

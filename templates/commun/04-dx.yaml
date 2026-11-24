@@ -46,6 +46,7 @@ Resources:
     DependsOn: AssociationTgw
     Properties:
       ServiceToken: !ImportValue satom-commun-vpn-TM-FonctionInfos
+      ServiceTimeout: 300
       DxGatewayId: !GetAtt PasserelleDx.DirectConnectGatewayId
 
   # Comme les VPN : table "sites" (n'apprend que la prod) ; la prod apprendra les prefixes du datacenter
