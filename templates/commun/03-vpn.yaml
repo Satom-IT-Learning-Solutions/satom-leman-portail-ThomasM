@@ -122,11 +122,21 @@ Resources:
         LogGroup: !Ref JournauxLambdaVpn
       Code:
         ZipFile: |
-          import time, boto3, cfnresponse
+          import json, time, urllib.request
+          import boto3
           ec2 = boto3.client("ec2")
+          def repondre(event, context, statut, donnees, physique, raison=None):
+              # reponse a CloudFormation (URL presignee S3), sans dependance : cfnresponse n'est pas fourni (24.11)
+              corps = json.dumps({"Status": statut, "PhysicalResourceId": physique,
+                                  "Reason": raison or "journal : " + getattr(context, "log_stream_name", "?"),
+                                  "StackId": event["StackId"], "RequestId": event["RequestId"],
+                                  "LogicalResourceId": event["LogicalResourceId"], "Data": donnees}).encode()
+              req = urllib.request.Request(event["ResponseURL"], data=corps, method="PUT",
+                                           headers={"Content-Type": "", "Content-Length": str(len(corps))})
+              urllib.request.urlopen(req, timeout=30).read()
           def handler(event, context):
               if event["RequestType"] == "Delete":
-                  return cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, event.get("PhysicalResourceId", "aucun"))
+                  return repondre(event, context, "SUCCESS", {}, event.get("PhysicalResourceId", "aucun"))
               try:
                   p = event["ResourceProperties"]
                   if "DxGatewayId" in p:   # sprint 08 : attachement TGW d'une passerelle Direct Connect
@@ -154,10 +164,10 @@ Resources:
                   data = {"AttachementId": attachement,
                           "Tunnel1Ip": tunnels[p["Tunnel1InsideCidr"]],
                           "Tunnel2Ip": tunnels[p["Tunnel2InsideCidr"]]}
-                  cfnresponse.send(event, context, cfnresponse.SUCCESS, data, p["VpnConnectionId"])
+                  repondre(event, context, "SUCCESS", data, p["VpnConnectionId"])
               except Exception as e:
                   print(repr(e))
-                  cfnresponse.send(event, context, cfnresponse.FAILED, {}, event.get("PhysicalResourceId", "aucun"), reason=repr(e)[:200])
+                  repondre(event, context, "FAILED", {}, event.get("PhysicalResourceId", "aucun"), raison=repr(e)[:200])
 
   # Routeurs : SSM pour l'administration et les tests, lecture de leurs seules cles partagees
   RoleRouteurs:
@@ -477,6 +487,7 @@ Resources:
     Type: Custom::InfosVpn
     Properties:
       ServiceToken: !GetAtt FonctionInfosVpn.Arn
+      ServiceTimeout: 300
       VpnConnectionId: !Ref VpnSiege
       Tunnel1InsideCidr: 169.254.10.0/30
       Tunnel2InsideCidr: 169.254.10.4/30
@@ -952,6 +963,7 @@ Resources:
     Type: Custom::InfosVpn
     Properties:
       ServiceToken: !GetAtt FonctionInfosVpn.Arn
+      ServiceTimeout: 300
       VpnConnectionId: !Ref VpnAgence
       Tunnel1InsideCidr: 169.254.20.0/30
       Tunnel2InsideCidr: 169.254.20.4/30

@@ -103,6 +103,7 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
           aws-region: ${{ env.AWS_REGION }}
           mask-aws-account-id: true
+          role-duration-seconds: 10800
       - name: Stacks dev
         env:
           # adresse des alertes (sujet SNS, sprint 12) : secret GitHub, paramètre NoEcho, jamais dans le dépôt
@@ -125,6 +126,7 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
           aws-region: ${{ env.AWS_REGION }}
           mask-aws-account-id: true
+          role-duration-seconds: 10800
       - run: tests/run.sh dev
       - uses: actions/upload-artifact@v4
         if: always()
@@ -147,6 +149,7 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
           aws-region: ${{ env.AWS_REGION }}
           mask-aws-account-id: true
+          role-duration-seconds: 10800
       - name: Stacks prod
         env:
           # adresse des alertes (sujet SNS, sprint 12) : secret GitHub, paramètre NoEcho, jamais dans le dépôt
@@ -183,6 +186,7 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
           aws-region: ${{ env.AWS_REGION }}
           mask-aws-account-id: true
+          role-duration-seconds: 10800
       - name: Dérive des stacks et indicateurs DORA
         env:
           RESULTAT_PROD: ${{ needs.deploiement-prod.result }}
