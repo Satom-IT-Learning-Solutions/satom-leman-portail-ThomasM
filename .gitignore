@@ -1,5 +1,9 @@
+# caches Python et rapports locaux (jamais dans le dépôt)
+__pycache__/
+*.pyc
+.coverage
+coverage.xml
+tests-unitaires.xml
 tests/resultats-*.md
-docs/journal-pipeline.md
-*.key
-*.pem
-.env
+preuves/
+sonarqube/
