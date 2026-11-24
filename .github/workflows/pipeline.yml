@@ -103,7 +103,11 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
           aws-region: ${{ env.AWS_REGION }}
           mask-aws-account-id: true
-      - run: |
+      - name: Stacks dev
+        env:
+          # adresse des alertes (sujet SNS, sprint 12) : secret GitHub, paramètre NoEcho, jamais dans le dépôt
+          PARAMS_SUPP: '{"EmailAlerte": ${{ toJSON(secrets.ALERTE_EMAIL) }}}'
+        run: |
           echo "| Stack | Résultat |" >> "$GITHUB_STEP_SUMMARY"; echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
           scripts/deployer.sh dev
 
@@ -143,7 +147,11 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY }}
           aws-region: ${{ env.AWS_REGION }}
           mask-aws-account-id: true
-      - run: |
+      - name: Stacks prod
+        env:
+          # adresse des alertes (sujet SNS, sprint 12) : secret GitHub, paramètre NoEcho, jamais dans le dépôt
+          PARAMS_SUPP: '{"EmailAlerte": ${{ toJSON(secrets.ALERTE_EMAIL) }}}'
+        run: |
           echo "| Stack | Résultat |" >> "$GITHUB_STEP_SUMMARY"; echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
           scripts/deployer.sh prod
       - name: Tests prod (configuration ; mesures payantes réservées à dev, ADR 0008)

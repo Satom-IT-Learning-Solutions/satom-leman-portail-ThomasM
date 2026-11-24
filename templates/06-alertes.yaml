@@ -1,0 +1,74 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  SatomCloudNetwork - sprint 12 (avance au sprint 07) : sujet SNS des alertes de l'environnement, chiffre par la cle
+  KMS de l'environnement ; abonnement e-mail si l'adresse est fournie par le secret GitHub ALERTE_EMAIL.
+
+Metadata:
+  Version: "1.0"
+  Sprint: "12"
+  # L'adresse n'est jamais ecrite dans le depot : la pipeline la passe en parametre NoEcho (PARAMS_SUPP).
+  # L'abonnement doit etre confirme une fois par le lien recu par e-mail.
+
+Parameters:
+  Environnement:
+    Type: String
+    AllowedValues: [dev, prod]
+  EmailAlerte:
+    Type: String
+    Default: ""
+    NoEcho: true
+    AllowedPattern: ^$|^[^@\s]+@[^@\s]+\.[^@\s]+$
+
+Conditions:
+  AvecEmail: !Not [!Equals [!Ref EmailAlerte, ""]]
+
+Resources:
+  SujetAlertes:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub satom-alertes-${Environnement}-TM
+      DisplayName: !Sub Alertes Leman ${Environnement}
+      KmsMasterKeyId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-CleJournauxArn
+      Tags:
+        - Key: Name
+          Value: !Sub sns-alertes-${Environnement}-TM
+
+  PolitiqueSujet:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref SujetAlertes]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AlarmesDuCompte
+            Effect: Allow
+            Principal:
+              Service: cloudwatch.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref SujetAlertes
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+          - Sid: TlsObligatoire
+            Effect: Deny
+            Principal: "*"
+            Action: sns:Publish
+            Resource: !Ref SujetAlertes
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  AbonnementEmail:
+    Type: AWS::SNS::Subscription
+    Condition: AvecEmail
+    Properties:
+      TopicArn: !Ref SujetAlertes
+      Protocol: email
+      Endpoint: !Ref EmailAlerte
+
+Outputs:
+  SujetAlertes:
+    Value: !Ref SujetAlertes
+    Export:
+      Name: !Sub ${AWS::StackName}-SujetAlertes

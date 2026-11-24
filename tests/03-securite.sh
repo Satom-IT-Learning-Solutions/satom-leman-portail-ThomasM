@@ -5,11 +5,12 @@ VPC=$(sortie vpc VpcId); WEB=$(sortie securite SgWeb); APP=$(sortie securite SgA
 verifie T03.1 "Aucun port d'administration (22, 3389) ouvert à 0.0.0.0/0" "0" \
   "$(aws ec2 describe-security-group-rules --filters Name=group-id,Values="$(aws ec2 describe-security-groups --filters Name=vpc-id,Values="$VPC" --query 'join(`,`,SecurityGroups[].GroupId)' --output text)" \
      --query 'length(SecurityGroupRules[?IsEgress==`false` && CidrIpv4==`0.0.0.0/0` && (IpProtocol==`-1` || (FromPort<=`22` && ToPort>=`22`) || (FromPort<=`3389` && ToPort>=`3389`))])' --output text)"
-# seule exception par plage d'adresses, en prod : dev-01/32 sur 8080 par le peering (sprint 05, ADR 0010)
-DEV01="$(jq -r .IpDev01 parameters/commun.json)/32"
-verifie T03.2 "sg-app : entrées venant de groupes, sauf l'exception dev-01/32:8080 du peering" "0 3" \
-  "$(aws ec2 describe-security-group-rules --filters Name=group-id,Values="$APP" --output json | jq -r --arg d "$DEV01" \
-     '[.SecurityGroupRules[] | select(.IsEgress | not)] | "\([.[] | select(.CidrIpv4 != null and (.CidrIpv4 != $d or .FromPort != 8080 or .ToPort != 8080))] | length) \([.[] | select(.ReferencedGroupInfo != null)] | length)"')"
+# exceptions par plage d'adresses, en prod, toutes sur 8080 : dev-01/32 (peering, sprint 05, ADR 0010) et les deux
+# sites par le VPN (sprint 07, ADR 0013). Toute autre entrée par plage d'adresses est un échec.
+EXC=$(jq -c '[(.IpDev01 + "/32"), .CidrCornavin, .CidrAgence]' parameters/commun.json)
+verifie T03.2 "sg-app : entrées venant de groupes, sauf les exceptions documentées sur 8080 (dev-01, sites)" "0 3" \
+  "$(aws ec2 describe-security-group-rules --filters Name=group-id,Values="$APP" --output json | jq -r --argjson e "$EXC" \
+     '[.SecurityGroupRules[] | select(.IsEgress | not)] | "\([.[] | select(.CidrIpv4 != null and ((.CidrIpv4 as $c | $e | index($c)) == null or .FromPort != 8080 or .ToPort != 8080))] | length) \([.[] | select(.ReferencedGroupInfo != null)] | length)"')"
 NP=$(sortie securite NaclPublique); NV=$(sortie securite NaclPrivee)
 verifie T03.3 "NACL publique sur les 2 sous-réseaux publics, privée sur les 2 privés" "2 2" \
   "$(aws ec2 describe-network-acls --network-acl-ids "$NP" "$NV" --query 'NetworkAcls[].[length(Associations)][]' --output text | tr '\t' ' ')"

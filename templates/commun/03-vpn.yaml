@@ -1,0 +1,1199 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  SatomCloudNetwork - sprint 07 : VPN site a site redondant (2 tunnels IKEv2 par site, BGP) entre le Transit Gateway et
+  les deux sites du client (siege et agence), simules par des VPC avec un routeur strongSwan + FRR.
+
+Metadata:
+  Version: "1.0"
+  Sprint: "07"
+  # ADR 0013. Les passerelles client de l'enonce (203.0.113.10 et 198.51.100.20) sont des adresses de documentation
+  # (RFC 5737) : aucun tunnel ne peut s'y monter. Chaque site est donc simule par un VPC dont le routeur porte une IP
+  # elastique, qui sert d'adresse de passerelle client. Cles partagees : Secrets Manager (jamais dans le depot), lues
+  # par le routeur au demarrage avec son propre role ; CloudFormation les passe au VPN par reference dynamique.
+  # Routage : table du TGW "sites" (associee aux 2 attachements VPN, propagation de la prod seulement) ; la table prod
+  # apprend les prefixes des sites par BGP (propagation). La table dev ne voit pas les sites.
+
+Parameters:
+  CidrCornavin:
+    Type: String
+    AllowedPattern: ^192\.168\.[0-9]{1,3}\.0/24$
+  CidrAgence:
+    Type: String
+    AllowedPattern: ^192\.168\.[0-9]{1,3}\.0/24$
+  TypeInstance:
+    Type: String
+    Default: t3.micro
+    AllowedValues: [t3.micro, t3.small]
+  ImageUbuntu:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+
+Resources:
+  # ====================== Communs aux deux sites ======================
+  TableSites:
+    Type: AWS::EC2::TransitGatewayRouteTable
+    Properties:
+      TransitGatewayId: !ImportValue satom-commun-tgw-TM-TgwId
+      Tags:
+        - Key: Name
+          Value: tgw-rtb-sites-TM
+  # les sites n'apprennent que la production (pas le developpement)
+  PropagationProdVersSites:
+    Type: AWS::EC2::TransitGatewayRouteTablePropagation
+    Properties:
+      TransitGatewayRouteTableId: !Ref TableSites
+      TransitGatewayAttachmentId: !ImportValue satom-commun-tgw-TM-AttachementProd
+
+  JournauxVpn:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: /aws/vendedlogs/satom/prod/vpn-TM
+      RetentionInDays: 365
+      KmsKeyId: !ImportValue satom-prod-vpc-TM-CleJournauxArn
+      Tags:
+        - Key: Name
+          Value: lg-vpn-TM
+
+  # Ressource personnalisee : ID de l'attachement VPN du TGW et IP exterieures des tunnels (non exposes par CloudFormation)
+  RoleInfosVpn:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: satom-lambda-vpn-TM
+      Description: Lecture des connexions VPN et des attachements du TGW (ressource personnalisee)
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: lecture-vpn
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ec2:DescribeVpnConnections
+                  - ec2:DescribeTransitGatewayAttachments
+                Resource: "*"
+      Tags:
+        - Key: Name
+          Value: satom-lambda-vpn-TM
+
+  JournauxLambdaVpn:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: /satom/prod/lambda-vpn-TM
+      RetentionInDays: 365
+      KmsKeyId: !ImportValue satom-prod-vpc-TM-CleJournauxArn
+      Tags:
+        - Key: Name
+          Value: lg-lambda-vpn-TM
+
+  FonctionInfosVpn:
+    Type: AWS::Lambda::Function
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_116
+            comment: Ressource personnalisee appelee par CloudFormation, qui gere les erreurs (pas de file d'erreurs)
+          - id: CKV_AWS_117
+            comment: N'appelle que l'API EC2 publique ; aucun acces au reseau des VPC
+          - id: CKV_AWS_115
+            comment: Appelee 2 fois par deploiement ; une reservation de concurrence peut echouer sur un compte partage
+          - id: CKV_AWS_173
+            comment: Aucune variable d'environnement
+    Properties:
+      FunctionName: satom-vpn-infos-TM
+      Description: Retourne l'attachement TGW et les IP exterieures des tunnels d'une connexion VPN
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 120
+      MemorySize: 128
+      Role: !GetAtt RoleInfosVpn.Arn
+      LoggingConfig:
+        LogGroup: !Ref JournauxLambdaVpn
+      Code:
+        ZipFile: |
+          import time, boto3, cfnresponse
+          ec2 = boto3.client("ec2")
+          def handler(event, context):
+              if event["RequestType"] == "Delete":
+                  return cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, event.get("PhysicalResourceId", "aucun"))
+              try:
+                  p = event["ResourceProperties"]
+                  vpn = ec2.describe_vpn_connections(VpnConnectionIds=[p["VpnConnectionId"]])["VpnConnections"][0]
+                  tunnels = {t["TunnelInsideCidr"]: t["OutsideIpAddress"] for t in vpn["Options"]["TunnelOptions"]}
+                  attachement = None
+                  for _ in range(20):   # l'attachement apparait avec la connexion ; on attend jusqu'a 100 s
+                      a = ec2.describe_transit_gateway_attachments(Filters=[
+                          {"Name": "resource-id", "Values": [p["VpnConnectionId"]]},
+                          {"Name": "resource-type", "Values": ["vpn"]}])["TransitGatewayAttachments"]
+                      if a:
+                          attachement = a[0]["TransitGatewayAttachmentId"]
+                          break
+                      time.sleep(5)
+                  if not attachement:
+                      raise RuntimeError("attachement VPN introuvable")
+                  data = {"AttachementId": attachement,
+                          "Tunnel1Ip": tunnels[p["Tunnel1InsideCidr"]],
+                          "Tunnel2Ip": tunnels[p["Tunnel2InsideCidr"]]}
+                  cfnresponse.send(event, context, cfnresponse.SUCCESS, data, p["VpnConnectionId"])
+              except Exception as e:
+                  print(repr(e))
+                  cfnresponse.send(event, context, cfnresponse.FAILED, {}, event.get("PhysicalResourceId", "aucun"), reason=repr(e)[:200])
+
+  # Routeurs : SSM pour l'administration et les tests, lecture de leurs seules cles partagees
+  RoleRouteurs:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: satom-routeurs-TM
+      Description: Routeurs des sites simules - SSM et lecture de leurs cles partagees VPN
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: cles-vpn
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Ref PskSiege1
+                  - !Ref PskSiege2
+                  - !Ref PskAgence1
+                  - !Ref PskAgence2
+      Tags:
+        - Key: Name
+          Value: satom-routeurs-TM
+  ProfilRouteurs:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: satom-routeurs-TM
+      Roles: [!Ref RoleRouteurs]
+
+  # Production : routes retour vers les sites, et ouverture d'app-01:8080 aux deux sites (rien d'autre)
+  RouteProdVersSiege:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !ImportValue satom-prod-routage-TM-RtPrive
+      DestinationCidrBlock: !Ref CidrCornavin
+      TransitGatewayId: !ImportValue satom-commun-tgw-TM-TgwId
+  RouteProdVersAgence:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !ImportValue satom-prod-routage-TM-RtPrive
+      DestinationCidrBlock: !Ref CidrAgence
+      TransitGatewayId: !ImportValue satom-commun-tgw-TM-TgwId
+  ProdAppDepuisSiege:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !ImportValue satom-prod-securite-TM-SgApp
+      IpProtocol: tcp
+      FromPort: 8080
+      ToPort: 8080
+      CidrIp: !Ref CidrCornavin
+      Description: Siege de Cornavin par le VPN (sprint 07)
+  ProdAppDepuisAgence:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !ImportValue satom-prod-securite-TM-SgApp
+      IpProtocol: tcp
+      FromPort: 8080
+      ToPort: 8080
+      CidrIp: !Ref CidrAgence
+      Description: Agence par le VPN (sprint 07)
+  ProdPrvIn170AppSiege:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !ImportValue satom-prod-securite-TM-NaclPrivee
+      RuleNumber: 170
+      Egress: false
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !Ref CidrCornavin
+      PortRange: {From: 8080, To: 8080}
+  ProdPrvIn171AppAgence:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !ImportValue satom-prod-securite-TM-NaclPrivee
+      RuleNumber: 171
+      Egress: false
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !Ref CidrAgence
+      PortRange: {From: 8080, To: 8080}
+  ProdPrvOut160EphemeresSiege:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !ImportValue satom-prod-securite-TM-NaclPrivee
+      RuleNumber: 160
+      Egress: true
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !Ref CidrCornavin
+      PortRange: {From: 1024, To: 65535}
+  ProdPrvOut161EphemeresAgence:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !ImportValue satom-prod-securite-TM-NaclPrivee
+      RuleNumber: 161
+      Egress: true
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !Ref CidrAgence
+      PortRange: {From: 1024, To: 65535}
+
+  # ====================== Site : siège (Cornavin) ======================
+  VpcSiege:
+    Type: AWS::EC2::VPC
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV2_AWS_11
+            comment: VPC simulant le reseau du client (hors perimetre nLPD du portail) ; les journaux IKE du VPN sont dans CloudWatch
+          - id: CKV2_AWS_12
+            comment: Groupe par defaut inutilise ; seul le routeur a une interface, avec son propre groupe
+    Properties:
+      CidrBlock: !Ref CidrCornavin
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: vpc-site-siege-TM
+  IgwSiege:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: igw-site-siege-TM
+  AttachementIgwSiege:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref VpcSiege
+      InternetGatewayId: !Ref IgwSiege
+  # un seul sous-reseau couvrant le VPC : la route connectee du routeur est le prefixe annonce en BGP
+  SubSiege:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VpcSiege
+      CidrBlock: !Ref CidrCornavin
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: sub-site-siege-TM
+  RtSiege:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VpcSiege
+      Tags:
+        - Key: Name
+          Value: rt-site-siege-TM
+  RouteDefautSiege:
+    Type: AWS::EC2::Route
+    DependsOn: AttachementIgwSiege
+    Properties:
+      RouteTableId: !Ref RtSiege
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref IgwSiege
+  # les postes du site joignent la production par le routeur (aucun poste dans la simulation)
+  RouteProdSiege:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref RtSiege
+      DestinationCidrBlock: !ImportValue satom-prod-vpc-TM-CidrVpc
+      NetworkInterfaceId: !Ref InterfaceSiege
+  AssocSiege:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref RtSiege
+      SubnetId: !Ref SubSiege
+
+  SgRouteurSiege:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: routeur-siege-leman-TM
+      GroupDescription: Routeur VPN du site - IKE et NAT-T avec les seuls tunnels AWS
+      VpcId: !Ref VpcSiege
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+          Description: Depots Ubuntu
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: Depots, SSM et Secrets Manager
+      Tags:
+        - Key: Name
+          Value: sg-routeur-siege-TM
+
+  EipSiege:
+    Type: AWS::EC2::EIP
+    DependsOn: AttachementIgwSiege
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: eip-routeur-siege-TM
+  InterfaceSiege:
+    Type: AWS::EC2::NetworkInterface
+    Properties:
+      SubnetId: !Ref SubSiege
+      PrivateIpAddress: 192.168.10.10
+      GroupSet: [!Ref SgRouteurSiege]
+      SourceDestCheck: false
+      Description: Routeur VPN du site siege
+      Tags:
+        - Key: Name
+          Value: eni-routeur-siege-TM
+  AssociationEipSiege:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt EipSiege.AllocationId
+      NetworkInterfaceId: !Ref InterfaceSiege
+
+  CgwSiege:
+    Type: AWS::EC2::CustomerGateway
+    Properties:
+      Type: ipsec.1
+      BgpAsn: 65010
+      IpAddress: !Ref EipSiege
+      DeviceName: routeur-siege strongSwan
+      Tags:
+        - Key: Name
+          Value: cgw-siege-TM
+
+  PskSiege1:
+    Type: AWS::SecretsManager::Secret
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_149
+            comment: Cle geree aws/secretsmanager (ADR 0013)
+          - id: CKV2_AWS_57
+            comment: Rotation manuelle par PR (changer la cle impose de reconfigurer le tunnel) - ADR 0013
+    Properties:
+      Name: !Sub
+        - satom/vpn/siege-tunnel1-TM-${Id}
+        - Id: !Select [2, !Split ["/", !Ref AWS::StackId]]
+      Description: Cle partagee du tunnel 1 (siege)
+      GenerateSecretString:
+        PasswordLength: 32
+        ExcludePunctuation: true
+        ExcludeCharacters: "0"
+  PskSiege2:
+    Type: AWS::SecretsManager::Secret
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_149
+            comment: Cle geree aws/secretsmanager (ADR 0013)
+          - id: CKV2_AWS_57
+            comment: Rotation manuelle par PR (changer la cle impose de reconfigurer le tunnel) - ADR 0013
+    Properties:
+      Name: !Sub
+        - satom/vpn/siege-tunnel2-TM-${Id}
+        - Id: !Select [2, !Split ["/", !Ref AWS::StackId]]
+      Description: Cle partagee du tunnel 2 (siege)
+      GenerateSecretString:
+        PasswordLength: 32
+        ExcludePunctuation: true
+        ExcludeCharacters: "0"
+
+  VpnSiege:
+    Type: AWS::EC2::VPNConnection
+    Properties:
+      Type: ipsec.1
+      CustomerGatewayId: !Ref CgwSiege
+      TransitGatewayId: !ImportValue satom-commun-tgw-TM-TgwId
+      StaticRoutesOnly: false
+      VpnTunnelOptionsSpecifications:
+        - TunnelInsideCidr: 169.254.10.0/30
+          PreSharedKey: !Sub "{{resolve:secretsmanager:${PskSiege1}:SecretString}}"
+          IKEVersions: [{Value: ikev2}]
+          Phase1EncryptionAlgorithms: [{Value: AES256}]
+          Phase2EncryptionAlgorithms: [{Value: AES256}]
+          Phase1IntegrityAlgorithms: [{Value: SHA2-256}]
+          Phase2IntegrityAlgorithms: [{Value: SHA2-256}]
+          Phase1DHGroupNumbers: [{Value: 14}]
+          Phase2DHGroupNumbers: [{Value: 14}]
+          LogOptions:
+            CloudwatchLogOptions:
+              LogEnabled: true
+              LogGroupArn: !GetAtt JournauxVpn.Arn
+              LogOutputFormat: json
+              BgpLogEnabled: true
+              BgpLogGroupArn: !GetAtt JournauxVpn.Arn
+              BgpLogOutputFormat: json
+        - TunnelInsideCidr: 169.254.10.4/30
+          PreSharedKey: !Sub "{{resolve:secretsmanager:${PskSiege2}:SecretString}}"
+          IKEVersions: [{Value: ikev2}]
+          Phase1EncryptionAlgorithms: [{Value: AES256}]
+          Phase2EncryptionAlgorithms: [{Value: AES256}]
+          Phase1IntegrityAlgorithms: [{Value: SHA2-256}]
+          Phase2IntegrityAlgorithms: [{Value: SHA2-256}]
+          Phase1DHGroupNumbers: [{Value: 14}]
+          Phase2DHGroupNumbers: [{Value: 14}]
+          LogOptions:
+            CloudwatchLogOptions:
+              LogEnabled: true
+              LogGroupArn: !GetAtt JournauxVpn.Arn
+              LogOutputFormat: json
+              BgpLogEnabled: true
+              BgpLogGroupArn: !GetAtt JournauxVpn.Arn
+              BgpLogOutputFormat: json
+      Tags:
+        - Key: Name
+          Value: vpn-siege-TM
+
+  InfosSiege:
+    Type: Custom::InfosVpn
+    Properties:
+      ServiceToken: !GetAtt FonctionInfosVpn.Arn
+      VpnConnectionId: !Ref VpnSiege
+      Tunnel1InsideCidr: 169.254.10.0/30
+      Tunnel2InsideCidr: 169.254.10.4/30
+
+  AssociationVpnSiege:
+    Type: AWS::EC2::TransitGatewayRouteTableAssociation
+    Properties:
+      TransitGatewayRouteTableId: !Ref TableSites
+      TransitGatewayAttachmentId: !GetAtt InfosSiege.AttachementId
+  # la production apprend le prefixe du site par BGP
+  PropagationVpnSiegeVersProd:
+    Type: AWS::EC2::TransitGatewayRouteTablePropagation
+    Properties:
+      TransitGatewayRouteTableId: !ImportValue satom-commun-tgw-TM-TableProd
+      TransitGatewayAttachmentId: !GetAtt InfosSiege.AttachementId
+
+  # IKE (500) et NAT-T (4500, l'IP elastique est traduite) avec les seules extremites AWS des deux tunnels
+  Ike1EntreeSiege:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties: {GroupId: !Ref SgRouteurSiege, IpProtocol: udp, FromPort: 500, ToPort: 500, CidrIp: !Sub "${InfosSiege.Tunnel1Ip}/32", Description: IKE tunnel 1}
+  NatT1EntreeSiege:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties: {GroupId: !Ref SgRouteurSiege, IpProtocol: udp, FromPort: 4500, ToPort: 4500, CidrIp: !Sub "${InfosSiege.Tunnel1Ip}/32", Description: NAT-T tunnel 1}
+  Ike2EntreeSiege:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties: {GroupId: !Ref SgRouteurSiege, IpProtocol: udp, FromPort: 500, ToPort: 500, CidrIp: !Sub "${InfosSiege.Tunnel2Ip}/32", Description: IKE tunnel 2}
+  NatT2EntreeSiege:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties: {GroupId: !Ref SgRouteurSiege, IpProtocol: udp, FromPort: 4500, ToPort: 4500, CidrIp: !Sub "${InfosSiege.Tunnel2Ip}/32", Description: NAT-T tunnel 2}
+  Ike1SortieSiege:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties: {GroupId: !Ref SgRouteurSiege, IpProtocol: udp, FromPort: 500, ToPort: 500, CidrIp: !Sub "${InfosSiege.Tunnel1Ip}/32", Description: IKE tunnel 1}
+  NatT1SortieSiege:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties: {GroupId: !Ref SgRouteurSiege, IpProtocol: udp, FromPort: 4500, ToPort: 4500, CidrIp: !Sub "${InfosSiege.Tunnel1Ip}/32", Description: NAT-T tunnel 1}
+  Ike2SortieSiege:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties: {GroupId: !Ref SgRouteurSiege, IpProtocol: udp, FromPort: 500, ToPort: 500, CidrIp: !Sub "${InfosSiege.Tunnel2Ip}/32", Description: IKE tunnel 2}
+  NatT2SortieSiege:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties: {GroupId: !Ref SgRouteurSiege, IpProtocol: udp, FromPort: 4500, ToPort: 4500, CidrIp: !Sub "${InfosSiege.Tunnel2Ip}/32", Description: NAT-T tunnel 2}
+
+  ModeleSiege:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: lt-routeur-siege-TM
+      LaunchTemplateData:
+        ImageId: !Ref ImageUbuntu
+        InstanceType: !Ref TypeInstance
+        IamInstanceProfile:
+          Arn: !GetAtt ProfilRouteurs.Arn
+        EbsOptimized: true
+        Monitoring:
+          Enabled: true
+        MetadataOptions:
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+        BlockDeviceMappings:
+          - DeviceName: /dev/sda1
+            Ebs:
+              VolumeSize: 8
+              VolumeType: gp3
+              Encrypted: true
+              DeleteOnTermination: true
+        TagSpecifications:
+          - ResourceType: volume
+            Tags:
+              - {Key: Projet, Value: SatomCloudNetwork}
+              - {Key: Equipe, Value: TM}
+              - {Key: Environnement, Value: commun}
+
+  RouteurSiege:
+    Type: AWS::EC2::Instance
+    DependsOn: [AssociationEipSiege, RouteDefautSiege]
+    Properties:
+      LaunchTemplate:
+        LaunchTemplateId: !Ref ModeleSiege
+        Version: !GetAtt ModeleSiege.LatestVersionNumber
+      NetworkInterfaces:
+        - NetworkInterfaceId: !Ref InterfaceSiege
+          DeviceIndex: "0"
+      Tags:
+        - Key: Name
+          Value: routeur-siege-TM
+        - Key: Role
+          Value: routeur-vpn
+      UserData:
+        Fn::Base64: !Sub
+          - |
+            #!/bin/bash
+            # Routeur du site siege : strongSwan (IKEv2, interfaces XFRM, NAT-T) + FRR (BGP avec le TGW, ASN 64512)
+            exec > /var/log/routeur-satom.log 2>&1
+            set -x
+            export DEBIAN_FRONTEND=noninteractive
+            for _ in $(seq 1 30); do
+              apt-get update -q && apt-get install -y -q charon-systemd strongswan-swanctl frr python3-boto3 && break
+              sleep 10
+            done
+            cle() { python3 -c 'import sys, boto3; print(boto3.client("secretsmanager", region_name=sys.argv[2]).get_secret_value(SecretId=sys.argv[1])["SecretString"])' "$1" "${AWS::Region}"; }
+            set +x   # les cles partagees ne doivent pas apparaitre dans le journal de demarrage
+            PSK1=$(cle "${PskSiege1}")
+            PSK2=$(cle "${PskSiege2}")
+            set -x
+            # interfaces de tunnel XFRM (une par tunnel AWS, if_id 1 et 2) : pas de marques, compatibles NAT-T
+            modprobe xfrm_interface || true
+            DEV=$(ip route show default | awk '{print $5; exit}')
+            sysctl -w net.ipv4.ip_forward=1
+            sysctl -w net.ipv4.conf.all.rp_filter=2
+            ip link add ipsec1 type xfrm dev "$DEV" if_id 1
+            ip addr add 169.254.10.2/30 dev ipsec1
+            ip link set ipsec1 up mtu 1400
+            ip link add ipsec2 type xfrm dev "$DEV" if_id 2
+            ip addr add 169.254.10.6/30 dev ipsec2
+            ip link set ipsec2 up mtu 1400
+            iptables -t mangle -A FORWARD -o ipsec+ -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+            cat > /etc/strongswan.d/zz-satom.conf <<'FIN'
+            charon {
+              install_routes = no
+            }
+            FIN
+            set +x
+            umask 077
+            cat > /etc/swanctl/conf.d/aws.conf <<FIN
+            connections {
+              aws1 {
+                version = 2
+                remote_addrs = ${T1}
+                proposals = aes256-sha256-modp2048
+                dpd_delay = 10s
+                rekey_time = 27000s
+                local {
+                  auth = psk
+                  id = ${Eip}
+                }
+                remote {
+                  auth = psk
+                  id = ${T1}
+                }
+                children {
+                  aws1 {
+                    local_ts = 0.0.0.0/0
+                    remote_ts = 0.0.0.0/0
+                    esp_proposals = aes256-sha256-modp2048
+                    if_id_in = 1
+                    if_id_out = 1
+                    rekey_time = 3000s
+                    start_action = start
+                    dpd_action = restart
+                    close_action = start
+                  }
+                }
+              }
+              aws2 {
+                version = 2
+                remote_addrs = ${T2}
+                proposals = aes256-sha256-modp2048
+                dpd_delay = 10s
+                rekey_time = 27000s
+                local {
+                  auth = psk
+                  id = ${Eip}
+                }
+                remote {
+                  auth = psk
+                  id = ${T2}
+                }
+                children {
+                  aws2 {
+                    local_ts = 0.0.0.0/0
+                    remote_ts = 0.0.0.0/0
+                    esp_proposals = aes256-sha256-modp2048
+                    if_id_in = 2
+                    if_id_out = 2
+                    rekey_time = 3000s
+                    start_action = start
+                    dpd_action = restart
+                    close_action = start
+                  }
+                }
+              }
+            }
+            secrets {
+              ike-aws1 {
+                id-a = ${Eip}
+                id-b = ${T1}
+                secret = "$PSK1"
+              }
+              ike-aws2 {
+                id-a = ${Eip}
+                id-b = ${T2}
+                secret = "$PSK2"
+              }
+            }
+            FIN
+            umask 022
+            unset PSK1 PSK2
+            set -x
+            systemctl enable strongswan
+            systemctl restart strongswan
+            for _ in $(seq 1 10); do swanctl --load-all && break; sleep 3; done
+            # BGP : voisins = adresses internes AWS (.1 et .5), annonce du reseau du site
+            sed -i 's/^bgpd=no/bgpd=yes/' /etc/frr/daemons
+            cat > /etc/frr/frr.conf <<FIN
+            frr defaults traditional
+            hostname routeur-siege
+            log syslog informational
+            router bgp 65010
+             bgp router-id 192.168.10.10
+             no bgp ebgp-requires-policy
+             neighbor 169.254.10.1 remote-as 64512
+             neighbor 169.254.10.1 timers 10 30
+             neighbor 169.254.10.5 remote-as 64512
+             neighbor 169.254.10.5 timers 10 30
+             address-family ipv4 unicast
+              network ${Cidr}
+              maximum-paths 2
+             exit-address-family
+            FIN
+            systemctl enable frr
+            systemctl restart frr
+            echo "routeur pret"
+          - T1: !GetAtt InfosSiege.Tunnel1Ip
+            T2: !GetAtt InfosSiege.Tunnel2Ip
+            Eip: !Ref EipSiege
+            Cidr: !Ref CidrCornavin
+
+  AlarmeTunnelsSiege:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: satom-vpn-siege-tunnels-TM
+      AlarmDescription: Au moins un des 2 tunnels du site siege est tombe (TunnelState < 1). Runbook docs/runbooks/vpn-tunnel.md
+      Namespace: AWS/VPN
+      MetricName: TunnelState
+      Dimensions:
+        - Name: VpnId
+          Value: !Ref VpnSiege
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!ImportValue satom-prod-alertes-TM-SujetAlertes]
+      OKActions: [!ImportValue satom-prod-alertes-TM-SujetAlertes]
+
+  # ====================== Site : agence ======================
+  VpcAgence:
+    Type: AWS::EC2::VPC
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV2_AWS_11
+            comment: VPC simulant le reseau du client (hors perimetre nLPD du portail) ; les journaux IKE du VPN sont dans CloudWatch
+          - id: CKV2_AWS_12
+            comment: Groupe par defaut inutilise ; seul le routeur a une interface, avec son propre groupe
+    Properties:
+      CidrBlock: !Ref CidrAgence
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: vpc-site-agence-TM
+  IgwAgence:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: igw-site-agence-TM
+  AttachementIgwAgence:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref VpcAgence
+      InternetGatewayId: !Ref IgwAgence
+  # un seul sous-reseau couvrant le VPC : la route connectee du routeur est le prefixe annonce en BGP
+  SubAgence:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VpcAgence
+      CidrBlock: !Ref CidrAgence
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: sub-site-agence-TM
+  RtAgence:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VpcAgence
+      Tags:
+        - Key: Name
+          Value: rt-site-agence-TM
+  RouteDefautAgence:
+    Type: AWS::EC2::Route
+    DependsOn: AttachementIgwAgence
+    Properties:
+      RouteTableId: !Ref RtAgence
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref IgwAgence
+  # les postes du site joignent la production par le routeur (aucun poste dans la simulation)
+  RouteProdAgence:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref RtAgence
+      DestinationCidrBlock: !ImportValue satom-prod-vpc-TM-CidrVpc
+      NetworkInterfaceId: !Ref InterfaceAgence
+  AssocAgence:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref RtAgence
+      SubnetId: !Ref SubAgence
+
+  SgRouteurAgence:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: routeur-agence-leman-TM
+      GroupDescription: Routeur VPN du site - IKE et NAT-T avec les seuls tunnels AWS
+      VpcId: !Ref VpcAgence
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+          Description: Depots Ubuntu
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: Depots, SSM et Secrets Manager
+      Tags:
+        - Key: Name
+          Value: sg-routeur-agence-TM
+
+  EipAgence:
+    Type: AWS::EC2::EIP
+    DependsOn: AttachementIgwAgence
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: eip-routeur-agence-TM
+  InterfaceAgence:
+    Type: AWS::EC2::NetworkInterface
+    Properties:
+      SubnetId: !Ref SubAgence
+      PrivateIpAddress: 192.168.20.10
+      GroupSet: [!Ref SgRouteurAgence]
+      SourceDestCheck: false
+      Description: Routeur VPN du site agence
+      Tags:
+        - Key: Name
+          Value: eni-routeur-agence-TM
+  AssociationEipAgence:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt EipAgence.AllocationId
+      NetworkInterfaceId: !Ref InterfaceAgence
+
+  CgwAgence:
+    Type: AWS::EC2::CustomerGateway
+    Properties:
+      Type: ipsec.1
+      BgpAsn: 65020
+      IpAddress: !Ref EipAgence
+      DeviceName: routeur-agence strongSwan
+      Tags:
+        - Key: Name
+          Value: cgw-agence-TM
+
+  PskAgence1:
+    Type: AWS::SecretsManager::Secret
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_149
+            comment: Cle geree aws/secretsmanager (ADR 0013)
+          - id: CKV2_AWS_57
+            comment: Rotation manuelle par PR (changer la cle impose de reconfigurer le tunnel) - ADR 0013
+    Properties:
+      Name: !Sub
+        - satom/vpn/agence-tunnel1-TM-${Id}
+        - Id: !Select [2, !Split ["/", !Ref AWS::StackId]]
+      Description: Cle partagee du tunnel 1 (agence)
+      GenerateSecretString:
+        PasswordLength: 32
+        ExcludePunctuation: true
+        ExcludeCharacters: "0"
+  PskAgence2:
+    Type: AWS::SecretsManager::Secret
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_149
+            comment: Cle geree aws/secretsmanager (ADR 0013)
+          - id: CKV2_AWS_57
+            comment: Rotation manuelle par PR (changer la cle impose de reconfigurer le tunnel) - ADR 0013
+    Properties:
+      Name: !Sub
+        - satom/vpn/agence-tunnel2-TM-${Id}
+        - Id: !Select [2, !Split ["/", !Ref AWS::StackId]]
+      Description: Cle partagee du tunnel 2 (agence)
+      GenerateSecretString:
+        PasswordLength: 32
+        ExcludePunctuation: true
+        ExcludeCharacters: "0"
+
+  VpnAgence:
+    Type: AWS::EC2::VPNConnection
+    Properties:
+      Type: ipsec.1
+      CustomerGatewayId: !Ref CgwAgence
+      TransitGatewayId: !ImportValue satom-commun-tgw-TM-TgwId
+      StaticRoutesOnly: false
+      VpnTunnelOptionsSpecifications:
+        - TunnelInsideCidr: 169.254.20.0/30
+          PreSharedKey: !Sub "{{resolve:secretsmanager:${PskAgence1}:SecretString}}"
+          IKEVersions: [{Value: ikev2}]
+          Phase1EncryptionAlgorithms: [{Value: AES256}]
+          Phase2EncryptionAlgorithms: [{Value: AES256}]
+          Phase1IntegrityAlgorithms: [{Value: SHA2-256}]
+          Phase2IntegrityAlgorithms: [{Value: SHA2-256}]
+          Phase1DHGroupNumbers: [{Value: 14}]
+          Phase2DHGroupNumbers: [{Value: 14}]
+          LogOptions:
+            CloudwatchLogOptions:
+              LogEnabled: true
+              LogGroupArn: !GetAtt JournauxVpn.Arn
+              LogOutputFormat: json
+              BgpLogEnabled: true
+              BgpLogGroupArn: !GetAtt JournauxVpn.Arn
+              BgpLogOutputFormat: json
+        - TunnelInsideCidr: 169.254.20.4/30
+          PreSharedKey: !Sub "{{resolve:secretsmanager:${PskAgence2}:SecretString}}"
+          IKEVersions: [{Value: ikev2}]
+          Phase1EncryptionAlgorithms: [{Value: AES256}]
+          Phase2EncryptionAlgorithms: [{Value: AES256}]
+          Phase1IntegrityAlgorithms: [{Value: SHA2-256}]
+          Phase2IntegrityAlgorithms: [{Value: SHA2-256}]
+          Phase1DHGroupNumbers: [{Value: 14}]
+          Phase2DHGroupNumbers: [{Value: 14}]
+          LogOptions:
+            CloudwatchLogOptions:
+              LogEnabled: true
+              LogGroupArn: !GetAtt JournauxVpn.Arn
+              LogOutputFormat: json
+              BgpLogEnabled: true
+              BgpLogGroupArn: !GetAtt JournauxVpn.Arn
+              BgpLogOutputFormat: json
+      Tags:
+        - Key: Name
+          Value: vpn-agence-TM
+
+  InfosAgence:
+    Type: Custom::InfosVpn
+    Properties:
+      ServiceToken: !GetAtt FonctionInfosVpn.Arn
+      VpnConnectionId: !Ref VpnAgence
+      Tunnel1InsideCidr: 169.254.20.0/30
+      Tunnel2InsideCidr: 169.254.20.4/30
+
+  AssociationVpnAgence:
+    Type: AWS::EC2::TransitGatewayRouteTableAssociation
+    Properties:
+      TransitGatewayRouteTableId: !Ref TableSites
+      TransitGatewayAttachmentId: !GetAtt InfosAgence.AttachementId
+  # la production apprend le prefixe du site par BGP
+  PropagationVpnAgenceVersProd:
+    Type: AWS::EC2::TransitGatewayRouteTablePropagation
+    Properties:
+      TransitGatewayRouteTableId: !ImportValue satom-commun-tgw-TM-TableProd
+      TransitGatewayAttachmentId: !GetAtt InfosAgence.AttachementId
+
+  # IKE (500) et NAT-T (4500, l'IP elastique est traduite) avec les seules extremites AWS des deux tunnels
+  Ike1EntreeAgence:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties: {GroupId: !Ref SgRouteurAgence, IpProtocol: udp, FromPort: 500, ToPort: 500, CidrIp: !Sub "${InfosAgence.Tunnel1Ip}/32", Description: IKE tunnel 1}
+  NatT1EntreeAgence:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties: {GroupId: !Ref SgRouteurAgence, IpProtocol: udp, FromPort: 4500, ToPort: 4500, CidrIp: !Sub "${InfosAgence.Tunnel1Ip}/32", Description: NAT-T tunnel 1}
+  Ike2EntreeAgence:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties: {GroupId: !Ref SgRouteurAgence, IpProtocol: udp, FromPort: 500, ToPort: 500, CidrIp: !Sub "${InfosAgence.Tunnel2Ip}/32", Description: IKE tunnel 2}
+  NatT2EntreeAgence:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties: {GroupId: !Ref SgRouteurAgence, IpProtocol: udp, FromPort: 4500, ToPort: 4500, CidrIp: !Sub "${InfosAgence.Tunnel2Ip}/32", Description: NAT-T tunnel 2}
+  Ike1SortieAgence:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties: {GroupId: !Ref SgRouteurAgence, IpProtocol: udp, FromPort: 500, ToPort: 500, CidrIp: !Sub "${InfosAgence.Tunnel1Ip}/32", Description: IKE tunnel 1}
+  NatT1SortieAgence:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties: {GroupId: !Ref SgRouteurAgence, IpProtocol: udp, FromPort: 4500, ToPort: 4500, CidrIp: !Sub "${InfosAgence.Tunnel1Ip}/32", Description: NAT-T tunnel 1}
+  Ike2SortieAgence:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties: {GroupId: !Ref SgRouteurAgence, IpProtocol: udp, FromPort: 500, ToPort: 500, CidrIp: !Sub "${InfosAgence.Tunnel2Ip}/32", Description: IKE tunnel 2}
+  NatT2SortieAgence:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties: {GroupId: !Ref SgRouteurAgence, IpProtocol: udp, FromPort: 4500, ToPort: 4500, CidrIp: !Sub "${InfosAgence.Tunnel2Ip}/32", Description: NAT-T tunnel 2}
+
+  ModeleAgence:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: lt-routeur-agence-TM
+      LaunchTemplateData:
+        ImageId: !Ref ImageUbuntu
+        InstanceType: !Ref TypeInstance
+        IamInstanceProfile:
+          Arn: !GetAtt ProfilRouteurs.Arn
+        EbsOptimized: true
+        Monitoring:
+          Enabled: true
+        MetadataOptions:
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+        BlockDeviceMappings:
+          - DeviceName: /dev/sda1
+            Ebs:
+              VolumeSize: 8
+              VolumeType: gp3
+              Encrypted: true
+              DeleteOnTermination: true
+        TagSpecifications:
+          - ResourceType: volume
+            Tags:
+              - {Key: Projet, Value: SatomCloudNetwork}
+              - {Key: Equipe, Value: TM}
+              - {Key: Environnement, Value: commun}
+
+  RouteurAgence:
+    Type: AWS::EC2::Instance
+    DependsOn: [AssociationEipAgence, RouteDefautAgence]
+    Properties:
+      LaunchTemplate:
+        LaunchTemplateId: !Ref ModeleAgence
+        Version: !GetAtt ModeleAgence.LatestVersionNumber
+      NetworkInterfaces:
+        - NetworkInterfaceId: !Ref InterfaceAgence
+          DeviceIndex: "0"
+      Tags:
+        - Key: Name
+          Value: routeur-agence-TM
+        - Key: Role
+          Value: routeur-vpn
+      UserData:
+        Fn::Base64: !Sub
+          - |
+            #!/bin/bash
+            # Routeur du site agence : strongSwan (IKEv2, interfaces XFRM, NAT-T) + FRR (BGP avec le TGW, ASN 64512)
+            exec > /var/log/routeur-satom.log 2>&1
+            set -x
+            export DEBIAN_FRONTEND=noninteractive
+            for _ in $(seq 1 30); do
+              apt-get update -q && apt-get install -y -q charon-systemd strongswan-swanctl frr python3-boto3 && break
+              sleep 10
+            done
+            cle() { python3 -c 'import sys, boto3; print(boto3.client("secretsmanager", region_name=sys.argv[2]).get_secret_value(SecretId=sys.argv[1])["SecretString"])' "$1" "${AWS::Region}"; }
+            set +x   # les cles partagees ne doivent pas apparaitre dans le journal de demarrage
+            PSK1=$(cle "${PskAgence1}")
+            PSK2=$(cle "${PskAgence2}")
+            set -x
+            # interfaces de tunnel XFRM (une par tunnel AWS, if_id 1 et 2) : pas de marques, compatibles NAT-T
+            modprobe xfrm_interface || true
+            DEV=$(ip route show default | awk '{print $5; exit}')
+            sysctl -w net.ipv4.ip_forward=1
+            sysctl -w net.ipv4.conf.all.rp_filter=2
+            ip link add ipsec1 type xfrm dev "$DEV" if_id 1
+            ip addr add 169.254.20.2/30 dev ipsec1
+            ip link set ipsec1 up mtu 1400
+            ip link add ipsec2 type xfrm dev "$DEV" if_id 2
+            ip addr add 169.254.20.6/30 dev ipsec2
+            ip link set ipsec2 up mtu 1400
+            iptables -t mangle -A FORWARD -o ipsec+ -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+            cat > /etc/strongswan.d/zz-satom.conf <<'FIN'
+            charon {
+              install_routes = no
+            }
+            FIN
+            set +x
+            umask 077
+            cat > /etc/swanctl/conf.d/aws.conf <<FIN
+            connections {
+              aws1 {
+                version = 2
+                remote_addrs = ${T1}
+                proposals = aes256-sha256-modp2048
+                dpd_delay = 10s
+                rekey_time = 27000s
+                local {
+                  auth = psk
+                  id = ${Eip}
+                }
+                remote {
+                  auth = psk
+                  id = ${T1}
+                }
+                children {
+                  aws1 {
+                    local_ts = 0.0.0.0/0
+                    remote_ts = 0.0.0.0/0
+                    esp_proposals = aes256-sha256-modp2048
+                    if_id_in = 1
+                    if_id_out = 1
+                    rekey_time = 3000s
+                    start_action = start
+                    dpd_action = restart
+                    close_action = start
+                  }
+                }
+              }
+              aws2 {
+                version = 2
+                remote_addrs = ${T2}
+                proposals = aes256-sha256-modp2048
+                dpd_delay = 10s
+                rekey_time = 27000s
+                local {
+                  auth = psk
+                  id = ${Eip}
+                }
+                remote {
+                  auth = psk
+                  id = ${T2}
+                }
+                children {
+                  aws2 {
+                    local_ts = 0.0.0.0/0
+                    remote_ts = 0.0.0.0/0
+                    esp_proposals = aes256-sha256-modp2048
+                    if_id_in = 2
+                    if_id_out = 2
+                    rekey_time = 3000s
+                    start_action = start
+                    dpd_action = restart
+                    close_action = start
+                  }
+                }
+              }
+            }
+            secrets {
+              ike-aws1 {
+                id-a = ${Eip}
+                id-b = ${T1}
+                secret = "$PSK1"
+              }
+              ike-aws2 {
+                id-a = ${Eip}
+                id-b = ${T2}
+                secret = "$PSK2"
+              }
+            }
+            FIN
+            umask 022
+            unset PSK1 PSK2
+            set -x
+            systemctl enable strongswan
+            systemctl restart strongswan
+            for _ in $(seq 1 10); do swanctl --load-all && break; sleep 3; done
+            # BGP : voisins = adresses internes AWS (.1 et .5), annonce du reseau du site
+            sed -i 's/^bgpd=no/bgpd=yes/' /etc/frr/daemons
+            cat > /etc/frr/frr.conf <<FIN
+            frr defaults traditional
+            hostname routeur-agence
+            log syslog informational
+            router bgp 65020
+             bgp router-id 192.168.20.10
+             no bgp ebgp-requires-policy
+             neighbor 169.254.20.1 remote-as 64512
+             neighbor 169.254.20.1 timers 10 30
+             neighbor 169.254.20.5 remote-as 64512
+             neighbor 169.254.20.5 timers 10 30
+             address-family ipv4 unicast
+              network ${Cidr}
+              maximum-paths 2
+             exit-address-family
+            FIN
+            systemctl enable frr
+            systemctl restart frr
+            echo "routeur pret"
+          - T1: !GetAtt InfosAgence.Tunnel1Ip
+            T2: !GetAtt InfosAgence.Tunnel2Ip
+            Eip: !Ref EipAgence
+            Cidr: !Ref CidrAgence
+
+  AlarmeTunnelsAgence:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: satom-vpn-agence-tunnels-TM
+      AlarmDescription: Au moins un des 2 tunnels du site agence est tombe (TunnelState < 1). Runbook docs/runbooks/vpn-tunnel.md
+      Namespace: AWS/VPN
+      MetricName: TunnelState
+      Dimensions:
+        - Name: VpnId
+          Value: !Ref VpnAgence
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!ImportValue satom-prod-alertes-TM-SujetAlertes]
+      OKActions: [!ImportValue satom-prod-alertes-TM-SujetAlertes]
+
+Outputs:
+  TableSites:
+    Value: !Ref TableSites
+    Export:
+      Name: !Sub ${AWS::StackName}-TableSites
+  VpnSiege:
+    Value: !Ref VpnSiege
+    Export:
+      Name: !Sub ${AWS::StackName}-VpnSiege
+  AttachementVpnSiege:
+    Value: !GetAtt InfosSiege.AttachementId
+    Export:
+      Name: !Sub ${AWS::StackName}-AttachementVpnSiege
+  RouteurSiege:
+    Value: !Ref RouteurSiege
+    Export:
+      Name: !Sub ${AWS::StackName}-RouteurSiege
+  VpnAgence:
+    Value: !Ref VpnAgence
+    Export:
+      Name: !Sub ${AWS::StackName}-VpnAgence
+  AttachementVpnAgence:
+    Value: !GetAtt InfosAgence.AttachementId
+    Export:
+      Name: !Sub ${AWS::StackName}-AttachementVpnAgence
+  RouteurAgence:
+    Value: !Ref RouteurAgence
+    Export:
+      Name: !Sub ${AWS::StackName}-RouteurAgence

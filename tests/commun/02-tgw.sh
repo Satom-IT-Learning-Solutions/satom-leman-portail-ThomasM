@@ -8,12 +8,14 @@ verifie C02.1 "TGW disponible, ASN 64512, ni association ni propagation par déf
 assoc() { aws ec2 describe-transit-gateway-attachments --transit-gateway-attachment-ids "$1" \
             --query 'TransitGatewayAttachments[0].[Association.TransitGatewayRouteTableId, Association.State]' --output text | tr '\t' ' '; }
 verifie C02.2 "Chaque attachement est associé à la table de son environnement" "dev:$TD associated prod:$TP associated" "dev:$(assoc "$AD") prod:$(assoc "$AP")"
-routes() { aws ec2 search-transit-gateway-routes --transit-gateway-route-table-id "$1" --filters Name=state,Values=active,blackhole --output json \
+routes() { aws ec2 search-transit-gateway-routes --transit-gateway-route-table-id "$1" --filters Name=state,Values=active,blackhole Name=type,Values=static --output json \
              | jq -r '[.Routes[] | "\(.DestinationCidrBlock) \(.Type) \(.TransitGatewayAttachments[0].TransitGatewayAttachmentId // "aucun")"] | sort | join(" ; ")'; }
 verifie C02.3 "Séparation : la table dev ne mène qu'au sous-réseau d'app-01, la table prod qu'à celui de dev-01" \
   "dev:$(sortie_de prod vpc CidrPrive1a) static $AP prod:$(sortie_de dev vpc CidrPublic1a) static $AD" "dev:$(routes "$TD") prod:$(routes "$TP")"
-propag() { aws ec2 get-transit-gateway-route-table-propagations --transit-gateway-route-table-id "$1" --query 'length(TransitGatewayRouteTablePropagations)' --output text; }
-verifie C02.4 "Aucune propagation entre environnements" "0 0" "$(propag "$TD") $(propag "$TP")"
+# propagations venant d'un VPC : aucune (les attachements VPN du sprint 07 propagent les sites dans la table prod)
+propag() { aws ec2 get-transit-gateway-route-table-propagations --transit-gateway-route-table-id "$1" --output json \
+             | jq '[.TransitGatewayRouteTablePropagations[] | select(.ResourceType == "vpc")] | length'; }
+verifie C02.4 "Aucune propagation d'un VPC entre environnements" "0 0" "$(propag "$TD") $(propag "$TP")"
 D=$(sortie peering Dev01); A1=$(sortie_de prod calcul App01); IPA=$(sortie_de prod calcul App01IpPrivee)
 # Reachability Analyzer (0,10 USD) : chemin à l'aller, composant par composant
 CHEMIN_FICHIER=$(mktemp); export CHEMIN_FICHIER
