@@ -46,4 +46,14 @@ Une entrée par sprint. Indicateurs DORA calculés par `scripts/dora.py` sur l'h
 
 ## Mardi 24.11 — sprints 07 à 13
 
-*À compléter après les exécutions : PR, résultats, mesures (`docs/mesures/`), DORA à jour (artefact `journal` de la dernière exécution).*
+**Ordre des sprints :** le sprint 08 (#20) est fusionné après les sprints 09 et 11 (#19). Il a été écrit après une relecture de l'énoncé, qui demandait plus qu'une documentation : une vraie passerelle Direct Connect et une maquette. Il ne dépend que du VPN (sprint 07), et 09-11 ne touchent ni au VPN ni au TGW : l'ordre de fusion ne change rien au résultat déployé.
+
+| Exécution | Résultat | Cause, correctif |
+|---|---|---|
+| #36 (PR #17) | vert | contrôle des droits IAM |
+| #38 (PR #18) | échec | Lambda : module `cfnresponse` absent du runtime ; CloudFormation attendait 1 h, la session GitHub a expiré → #26 (réponse en bibliothèque standard, délai de 5 min, sessions de 3 h) |
+| #43 (PR #26) | échec | limite de 32 vCPU du compte partagé atteinte (routeurs VPN) ; demande d'augmentation refusée ; instances d'une autre équipe arrêtées avec son accord |
+| #45 (relance complète) | échec | groupe de journaux de la Lambda recréé hors stack par Lambda (`AWSLambdaBasicExecutionRole`) → #27 (moindre privilège) |
+| #48 (PR #27) | VPN opérationnel | 4 tunnels UP, BGP, sites → app-01 ; échec de test C03.1 (booléen `false` attendu `False`) → corrigé dans #19 |
+
+*À compléter : sprints 08 à 13, mesures (`docs/mesures/`), DORA du 25.11.*
