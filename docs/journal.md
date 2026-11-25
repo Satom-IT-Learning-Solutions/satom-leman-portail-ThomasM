@@ -79,16 +79,16 @@ Une entrée par sprint. Indicateurs DORA calculés par `scripts/dora.py` sur l'h
 
 Résultats détaillés : `docs/mesures/`.
 
-**DORA au soir du 25.11** (28 exécutions sur `main`, calcul de `scripts/dora.py`) :
+**DORA au soir du 25.11, 22 h** (31 exécutions sur `main`, calcul de `scripts/dora.py`) :
 
 | Indicateur DORA | Valeur |
 |---|---|
-| Fréquence de déploiement en production | 17 mises en production sur 3 jours actifs (5,7 par jour) |
+| Fréquence de déploiement en production | 19 mises en production sur 3 jours actifs (6,3 par jour) |
 | Délai de mise en production (médiane) | 29 min |
-| Taux d'échec des changements | 39,3 % (11 sur 28) ; par jour : 23.11 7 sur 15, 24.11 2 sur 3, **25.11 2 sur 10** (#45 et #48, dans le tableau ci-dessus du 24.11) |
-| MTTR (médiane) | 1 h 08 min |
+| Taux d'échec des changements | 38,7 % (12 sur 31) ; par jour : 23.11 7 sur 15, 24.11 2 sur 3, **25.11 3 sur 13** (#45 et #48, dans le tableau du 24.11 ; #67, ci-dessous) |
+| MTTR (médiane) | 1 h 04 min |
 
-Les 8 dernières exécutions sur `main` (#50 à #65) sont vertes. Le contrôle des droits IAM (ADR 0012) a supprimé la principale cause d'échec du 23.11 : aucun échec du 24 et du 25.11 ne vient d'un droit manquant à un rôle de la pipeline. Les échecs restants viennent de l'environnement (limite de vCPU du compte partagé, runtime Lambda) et d'une lecture de test.
+Les exécutions #50 à #65 sont vertes ; #67 a échoué sur une collision entre workflows (ci-dessous), puis #69 et #71 sont vertes. Le contrôle des droits IAM (ADR 0012) a supprimé la principale cause d'échec du 23.11 : aucun échec du 24 et du 25.11 ne vient d'un droit manquant à un rôle de la pipeline. Les échecs restants viennent de l'environnement (limite de vCPU du compte partagé, runtime Lambda), d'une lecture de test et d'une collision entre workflows.
 
 **Reprise de dev (`rto-dev`, run #12) :** destruction en 30 min 52 s, **RTO de 23 min 54 s** jusqu'aux stacks dev déployées, 29 min 19 s jusqu'aux tests verts ; RPO de la configuration : 0. Détail : `docs/mesures/rto-dev.md`.
 
@@ -98,4 +98,6 @@ Les 8 dernières exécutions sur `main` (#50 à #65) sont vertes. Le contrôle d
 
 **SonarQube (run #69, job 2b) :** quality gate « OK », 0 bug, 0 point sensible de sécurité, 1 code smell, couverture 60,1 %, duplication 0 %, 4 377 lignes, notes A en fiabilité et en maintenabilité, mais **21 vulnérabilités et une note E en sécurité**. Le « OK » ne prouve rien : la quality gate « Sonar way » ne juge que le nouveau code, et notre serveur éphémère fait une première analyse à chaque run, sans code « nouveau ». Le résumé du job détaille désormais les problèmes par règle et par fichier, pour les trier (correction ou justification).
 
-*À compléter : heure de réception de l'e-mail de `panne-prod`, tri des 21 vulnérabilités SonarQube.*
+**Tri SonarQube (run #71) :** les 21 vulnérabilités sont toutes rattachées à un choix documenté ou à une limite d'IAM (`docs/mesures/sonarqube.md`). Une seule est un risque réel : `route53:*` et `cloudfront:*` sans restriction sur le rôle d'exécution, dans un compte partagé ; risque ajouté au rapport, correction prévue dans le socle. Le code smell de `dora.py` est corrigé.
+
+*À compléter : heure de réception de l'e-mail de `panne-prod`.*

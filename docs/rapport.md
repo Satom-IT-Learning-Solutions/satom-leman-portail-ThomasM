@@ -2,7 +2,7 @@
 
 *TP final SatomCloudNetwork. Dépôt `satom-leman-portail-thomas`, région eu-north-1. Trois pages au plus.*
 
-> **Version du 25.11 au soir.** Mesures détaillées dans `docs/mesures/` ; il reste à compléter l'heure de réception de l'e-mail d'alerte et l'analyse des 21 vulnérabilités signalées par SonarQube.
+> **Version du 25.11 au soir.** Mesures détaillées dans `docs/mesures/` ; il reste à compléter l'heure de réception de l'e-mail d'alerte.
 
 ## 1. Architecture
 
@@ -31,7 +31,7 @@ VPC prod 10.0/16 et dev 10.1/16 (2 zones) : privé → Network Firewall (liste b
 
 | Domaine | Preuve (mesurée, pas déclarée) | Résultat |
 |---|---|---|
-| Pipeline | lint, actionlint, Checkov, cfn-guard, contrôle des droits IAM, Gitleaks, SBOM et Grype, SonarQube | vert ; SonarQube (run #69) : 0 bug, 0 point sensible, couverture 60,1 %, duplication 0 %, maintenabilité A, mais **21 vulnérabilités (sécurité E)**, en cours d'analyse ; la quality gate « OK » ne porte que sur le nouveau code, sans portée sur un serveur éphémère |
+| Pipeline | lint, actionlint, Checkov, cfn-guard, contrôle des droits IAM, Gitleaks, SBOM et Grype, SonarQube | vert ; SonarQube (run #69) : 0 bug, 0 point sensible, couverture 60,1 %, duplication 0 %, maintenabilité A, **21 vulnérabilités (sécurité E), toutes triées** : choix documentés (IP publiques des routeurs et de dev-01, HTTP derrière CloudFront, journaux d'accès sans S3) ou limites d'IAM ; 1 risque réel sur le rôle d'exécution (§5) ; la quality gate « OK » n'a pas de portée sur un serveur éphémère (`docs/mesures/sonarqube.md`) |
 | Isolement | groupes de sécurité et NACL : mesures Reachability Analyzer et `curl` par SSM, autorisé et refusé | vert (T03, T05) |
 | Sortie filtrée | `google.com` et `example.com` bloqués, dépôt S3 joignable, refus journalisés | vert (T05.8 à T05.10) |
 | Peering | dev-01 → app-01:8080 autorisé, → web-01:22 refusé | vert (C01.5, C01.6) |
@@ -43,7 +43,7 @@ VPC prod 10.0/16 et dev 10.1/16 (2 zones) : privé → Network Firewall (liste b
 | DNS | dig extérieur et intérieur, résolution < 100 ms, **bascule < 60 s** | vert (C05) ; panne totale de la prod : bascule DNS en **39 s**, retour en 20 s |
 | Supervision (G4) | 5xx provoquées → alarme et e-mail < 5 min ; une procédure par alarme | vert (T08) ; alarme 5xx et notification SNS en **166 s** ; réception de l'e-mail : à compléter |
 | Reprise (G5) | destruction puis reconstruction de dev depuis le dépôt ; **RPO** : 0 pour la configuration (tout est dans Git) | vert (4 jobs) ; **RTO de 23 min 54 s** jusqu'aux stacks déployées, 29 min 19 s jusqu'aux tests verts : **objectif < 60 min atteint** (ADR 0018) ; destruction en 30 min 52 s |
-| DORA (25.11) | 17 mises en production en 3 jours, délai médian 29 min, **taux d'échec 39,3 %** (25.11 : 2 sur 10), MTTR 1 h 08 | 8 dernières exécutions vertes |
+| DORA (25.11, 22 h) | 19 mises en production en 3 jours, délai médian 29 min, **taux d'échec 38,7 %** (12 sur 31 ; 25.11 : 3 sur 13), MTTR 1 h 04 | tous les échecs récupérés par une PR |
 
 ## 3. Écarts par rapport à l'énoncé
 
@@ -88,6 +88,7 @@ Le 23.11, 7 exécutions sur 15 ont échoué. Les 7 ont été récupérées par u
 | Le rôle de déploiement lit les secrets `satom/vpn` et `satom/cdn` | assurance pour les références dynamiques ; à retirer après vérification dans CloudTrail (0013) |
 | Journaux de dev perdus à chaque destruction (RPO des journaux) | environnement de développement ; en prod réelle, `Retain` et archivage |
 | Compte partagé par la classe | ressources suffixées `-TM`, tag `Equipe=TM`, droits limités à `satom-*` |
+| Rôle d'exécution : `route53:*` et `cloudfront:*` sur toutes les ressources (SonarQube S6304) ; il pourrait toucher les zones et distributions d'autres équipes | seul CloudFormation endosse ce rôle, pour des stacks `satom-*` revues en PR ; limitation par étiquette prévue dans une nouvelle version du socle |
 
 ## 6. Coûts
 

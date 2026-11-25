@@ -74,20 +74,19 @@ def calculer(execs):
             "echecs": len(echecs), "mttr_median_s": statistics.median(retablissements) if retablissements else None}
 
 
-def main():
+def main() -> None:
     execs = collecter(os.environ["GITHUB_REPOSITORY"])
     r = calculer(execs)
     if "--json" in sys.argv:
         print(json.dumps({"indicateurs": r, "executions": execs}, indent=2, ensure_ascii=False))
-        return 0
+        return
     print("| Indicateur DORA | Valeur |\n|---|---|")
     print(f"| Fréquence de déploiement en production | {r['deploiements_prod']} mises en production sur {r['jours_actifs']} jour(s) actif(s) "
           f"({r['frequence_par_jour_actif']} par jour) |")
     print(f"| Délai de mise en production (médiane, 1er commit → prod) | {duree(r['delai_median_s'])} |")
     print(f"| Taux d'échec des changements | {r['taux_echec']} % ({r['echecs']} sur {r['executions']} exécutions sur main) |")
     print(f"| MTTR (médiane, échec → prochaine prod réussie) | {duree(r['mttr_median_s'])} |")
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
