@@ -3,3 +3,11 @@ docs/journal-pipeline.md
 *.key
 *.pem
 .env
+# caches Python et rapports locaux (24.11)
+__pycache__/
+*.pyc
+.coverage
+coverage.xml
+tests-unitaires.xml
+preuves/
+sonarqube/

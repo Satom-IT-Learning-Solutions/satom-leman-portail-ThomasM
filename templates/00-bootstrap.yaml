@@ -5,18 +5,19 @@ Description: >-
   Deploye depuis CloudShell, stack socle-satom-TM (hors du perimetre satom-*-TM de la pipeline).
 
 Metadata:
-  Version: "3.0"
+  Version: "3.1"
   Sprint: "00"
   Perimetre: droits des sprints 01 a 13
 
 Parameters:
   DepotGithub:
     Type: String
-    Default: Satom-IT-Learning-Solutions@155011971/satom-leman-portail-thomas@1468478058
+    Default: Satom-IT-Learning-Solutions@155011971/*@1468478058
     Description: >-
-      Depot autorise a deployer, au format du sujet OIDC de l'organisation : organisation@id/depot@id
-      (sujet immuable, resiste a un renommage du depot ou de l'organisation)
-    AllowedPattern: '^[A-Za-z0-9_.-]+(@[0-9]+)?/[A-Za-z0-9_.-]+(@[0-9]+)?$'
+      Depot autorise a deployer, au format du sujet OIDC de l'organisation : organisation@id/depot@id. Les noms changent
+      avec un renommage (24.11 : thomas -> ThomasM), pas les identifiants : le nom du depot est donc un joker et seuls
+      les identifiants de l'organisation et du depot sont verifies (un nom de depot ne peut contenir ni @ ni :).
+    AllowedPattern: '^[A-Za-z0-9_.-]+@[0-9]+/([A-Za-z0-9_.-]+|\*)@[0-9]+$'
   CreerFournisseurOidc:
     Type: String
     AllowedValues: ["true", "false"]
@@ -53,7 +54,7 @@ Resources:
     Properties:
       RoleName: satom-github-deploy-TM
       Description: Role de la pipeline GitHub (OIDC) - change sets, tests et preuves
-      MaxSessionDuration: 3600
+      MaxSessionDuration: 10800    # 3 h : la prod puis les stacks communes (VPN, Direct Connect) depassent 1 h
       ManagedPolicyArns:
         # Reachability Analyzer lit les composants du chemin dans EC2, ELB et Network Firewall (lecture seule)
         - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonVPCReachabilityAnalyzerFullAccessPolicy
@@ -123,6 +124,13 @@ Resources:
                   - logs:DescribeResourcePolicies
                   - logs:ListLogDeliveries      # lecture de la journalisation de Network Firewall (T04.7)
                   - logs:GetLogDelivery
+                  - guardduty:List*                 # preuves de conformite (sprint 12), lecture seule
+                  - guardduty:Get*
+                  - securityhub:Describe*
+                  - securityhub:Get*
+                  - securityhub:List*
+                  - config:Describe*
+                  - config:Get*
                   - secretsmanager:DescribeSecret   # metadonnees seulement (rotation, tags), jamais la valeur
                   - secretsmanager:ListSecrets
                   - sns:ListTopics

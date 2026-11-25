@@ -15,13 +15,8 @@ for S in $(aws cloudformation list-stacks --stack-status-filter CREATE_COMPLETE 
   [[ $R == *DRIFTED* ]] && DERIVE=$((DERIVE+1))
   echo "| $S | $(aws cloudformation describe-stacks --stack-name "$S" --query 'Stacks[0].StackStatus' --output text) | ${R##*[[:space:]]} |" >> "$J"
 done
-# DORA : délai entre le commit et la fin de cette exécution ; fréquence et échecs se lisent dans l'historique des exécutions
-if [ -n "${GITHUB_SHA:-}" ]; then
-  T_COMMIT=$(git log -1 --format=%ct "$GITHUB_SHA"); MAINTENANT=$(date +%s)
-  { echo; echo "| Indicateur DORA | Valeur |"; echo "|---|---|"
-    echo "| Délai de mise en production (commit → fin de pipeline) | $(( (MAINTENANT - T_COMMIT) / 60 )) min |"
-    echo "| Déploiement prod de cette exécution | ${RESULTAT_PROD:-non lancé} |"
-    echo "| Stacks en dérive | ${DERIVE} |"; } >> "$J"
-fi
+# DORA : calculés sur tout l'historique de la pipeline (scripts/dora.py, définitions dans docs/journal.md)
+{ echo; echo "Stacks en dérive : ${DERIVE} · déploiement prod de cette exécution : ${RESULTAT_PROD:-non lancé}"; echo
+  if [ -n "${GITHUB_TOKEN:-}" ]; then python3 scripts/dora.py || echo "indicateurs DORA indisponibles"; fi; } >> "$J"
 cat "$J" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"; cat "$J"
 exit "$DERIVE"

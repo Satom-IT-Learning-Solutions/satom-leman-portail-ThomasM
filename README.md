@@ -19,7 +19,7 @@ Portail de **Groupe Léman Finance SA** reconstruit en *infrastructure as code* 
 | 08 | Direct Connect : dxgw-leman (ASN 64513) associée au TGW, prod seule annoncée ; maquette principale/secours (local-pref, filtres) sur le VPN | `templates/commun/04-dx.yaml`, `docs/direct-connect.md` | `tests/commun/04-dx.sh` |
 | 10 | Route 53 : zone publique leman-finance.example (bascule prod → dev sur contrôle de santé 10 s), zone privée prod.leman.internal | `templates/commun/05-dns.yaml` | `tests/commun/05-dns.sh` |
 | 12 | Supervision : alarmes sur les SLO (5xx, taux d'erreur, p95, cible HS) avec runbooks, tableau de bord, sujet SNS chiffré | `templates/06-alertes.yaml`, `templates/08-supervision.yaml`, `docs/runbooks/` | `tests/08-supervision.sh` |
-| 13 | Reprise, preuves (k6, ZAP, Lighthouse, pannes), DORA, SonarQube | à venir | — |
+| 13 | Reprise de dev mesurée (RTO/RPO), preuves (k6, ZAP, Lighthouse, cache, pannes, VPN, conformité), DORA, SonarQube, Grype | `.github/workflows/preuves.yml`, `scripts/preuves.sh`, `scripts/dora.py` | `tests/unitaires/`, `docs/mesures/` |
 
 ## Plan d'adressage
 
@@ -36,13 +36,15 @@ Région **eu-north-1** (ADR 0001). Stacks : `satom-<env>-<couche>-TM` (par exemp
 
 | Étape | Outils | Quand |
 |---|---|---|
-| 1 · Qualité | cfn-lint, yamllint, shellcheck | chaque PR et chaque fusion |
-| 2 · Sécurité statique | Checkov (IaC), cfn-guard (`policies/guard`), Gitleaks (historique complet) | chaque PR et chaque fusion |
-| 3 · SBOM | Syft (SPDX), artefact `sbom.spdx.json` | chaque PR et chaque fusion |
+| 1 · Qualité | cfn-lint, yamllint, actionlint, shellcheck, tests unitaires (pytest), chevauchement des plages | chaque PR et chaque fusion |
+| 2 · Sécurité statique | Checkov (IaC), cfn-guard (`policies/guard`), **contrôle des droits IAM** (`scripts/verifier-droits.py`), Gitleaks | chaque PR et chaque fusion |
+| 2b · Qualité de code | SonarQube Community éphémère, couverture des tests unitaires ; rapport exporté (non bloquant) | chaque PR et chaque fusion |
+| 3 · SBOM et SCA | Syft (SPDX), Grype (échec dès une vulnérabilité haute) | chaque PR et chaque fusion |
 | 4 · Déploiement dev | change sets, rôle d'exécution dédié (`scripts/deployer.sh`) | fusion dans `main` |
-| 5 · Tests dev | contrôles de configuration + mesures Reachability Analyzer (`tests/run.sh`) | après le déploiement dev |
-| 6 · Prod | **validation manuelle** (environnement GitHub `prod`), même chaîne, mêmes tests | après les tests dev |
-| 7 · Contrôles | détection de dérive, indicateurs DORA (`scripts/controles.sh`) | en fin d'exécution |
+| 5 · Tests dev | contrôles de configuration et mesures (`tests/run.sh`) | après le déploiement dev |
+| 6 · Prod | **validation manuelle** (environnement GitHub `prod`), même chaîne, mêmes tests, puis stacks communes | après les tests dev |
+| 7 · Contrôles | dérive des stacks, indicateurs DORA (`scripts/controles.sh`, `scripts/dora.py`) | en fin d'exécution |
+| Preuves | workflow manuel `preuves` : charge, DAST, Lighthouse, cache, pannes, VPN, conformité, RTO | à la demande (validation `prod`) |
 
 Écarts à l'outillage du brief : ADR 0004 (SonarQube, Security Hub), ADR 0008 (runner dans le VPC).
 
