@@ -1,6 +1,6 @@
 # Runbook — alarme `satom-vpn-<site>-tunnels-TM` (tunnel VPN tombé)
 
-**Déclencheur** : `TunnelState` < 1 sur la connexion d'un site (au moins un des deux tunnels n'est plus UP) pendant 5 minutes. La statistique est `Minimum` : avec `Maximum`, la valeur reste à 1 tant qu'un tunnel tient, et l'alarme ne réagissait qu'à la perte des deux (constaté le 25.11, preuves #8). Le service n'est pas coupé tant que l'autre tunnel tient : BGP bascule seul.
+**Déclencheur** : `TunnelState` < 1 sur la connexion d'un site (au moins un des deux tunnels n'est plus UP) pendant 5 minutes. La statistique est `Minimum` : avec `Maximum`, la valeur reste à 1 tant qu'un tunnel tient, et l'alarme ne réagissait qu'à la perte des deux (constaté le 25.11, preuves #8). **Après une reconstruction** des stacks communes (`rto-dev`, déploiement neuf), les deux alarmes passent en ALARM faute de mesure, puis reviennent à OK quand les tunnels montent : 9 et 15 min le 25.11. C'est attendu ; n'agir que si l'état reste ALARM au-delà de 20 min. Le service n'est pas coupé tant que l'autre tunnel tient : BGP bascule seul.
 
 ## 1. Constater (2 min)
 
