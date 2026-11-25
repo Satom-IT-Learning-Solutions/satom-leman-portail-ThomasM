@@ -19,6 +19,7 @@
 
     Chaque scénario écrit un tableau Markdown, repris dans `docs/mesures/`.
   - **RTO de dev** : le temps entre le début de la reconstruction depuis le dépôt et le service rendu (stacks dev déployées). Les tests sont mesurés à part.
+  - **Objectif de RTO de dev : < 60 min** (révision du 25.11, l'énoncé n'en fixe pas). Il reprend la durée estimée ci-dessous avant toute mesure (« 30 à 60 minutes » pour CloudFront, Network Firewall et les stacks communes). Il vaut pour les deux lectures du RTO : jusqu'aux stacks déployées, et jusqu'aux tests verts.
   - **RPO :**
     - **0 pour la configuration et l'infrastructure :** tout est dans Git, et aucune donnée applicative n'est stockée (portail de démonstration sans base).
     - **Journaux de dev :** flux, pare-feu et WAF sont perdus à la destruction volontaire. Ce risque est accepté pour un environnement de développement. En production réelle : `DeletionPolicy: Retain` sur les groupes de journaux, ou un export vers un compte d'archive.

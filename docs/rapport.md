@@ -2,7 +2,7 @@
 
 *TP final SatomCloudNetwork. Dépôt `satom-leman-portail-thomas`, région eu-north-1. Trois pages au plus.*
 
-> **Version du 25.11 au soir.** Mesures détaillées dans `docs/mesures/` ; il reste à compléter l'heure de réception de l'e-mail d'alerte et SonarQube.
+> **Version du 25.11 au soir.** Mesures détaillées dans `docs/mesures/` ; il reste à compléter l'heure de réception de l'e-mail d'alerte et l'analyse des 21 vulnérabilités signalées par SonarQube.
 
 ## 1. Architecture
 
@@ -31,7 +31,7 @@ VPC prod 10.0/16 et dev 10.1/16 (2 zones) : privé → Network Firewall (liste b
 
 | Domaine | Preuve (mesurée, pas déclarée) | Résultat |
 |---|---|---|
-| Pipeline | lint, actionlint, Checkov, cfn-guard, contrôle des droits IAM, Gitleaks, SBOM et Grype, SonarQube | vert ; SonarQube : à compléter |
+| Pipeline | lint, actionlint, Checkov, cfn-guard, contrôle des droits IAM, Gitleaks, SBOM et Grype, SonarQube | vert ; SonarQube (run #69) : 0 bug, 0 point sensible, couverture 60,1 %, duplication 0 %, maintenabilité A, mais **21 vulnérabilités (sécurité E)**, en cours d'analyse ; la quality gate « OK » ne porte que sur le nouveau code, sans portée sur un serveur éphémère |
 | Isolement | groupes de sécurité et NACL : mesures Reachability Analyzer et `curl` par SSM, autorisé et refusé | vert (T03, T05) |
 | Sortie filtrée | `google.com` et `example.com` bloqués, dépôt S3 joignable, refus journalisés | vert (T05.8 à T05.10) |
 | Peering | dev-01 → app-01:8080 autorisé, → web-01:22 refusé | vert (C01.5, C01.6) |
@@ -42,7 +42,7 @@ VPC prod 10.0/16 et dev 10.1/16 (2 zones) : privé → Network Firewall (liste b
 | Performance (G3) | k6 p95 / p99 / erreurs ; ZAP 0 alerte haute ; Lighthouse ≥ 85/90 ; cache > 80 % | vert : p95 **348 ms**, p99 353 ms, 0 % d'erreur ; ZAP 0 haute (1 moyenne : en-tête CSP) ; Lighthouse 100/100 ; cache **100 %** (50/50) |
 | DNS | dig extérieur et intérieur, résolution < 100 ms, **bascule < 60 s** | vert (C05) ; panne totale de la prod : bascule DNS en **39 s**, retour en 20 s |
 | Supervision (G4) | 5xx provoquées → alarme et e-mail < 5 min ; une procédure par alarme | vert (T08) ; alarme 5xx et notification SNS en **166 s** ; réception de l'e-mail : à compléter |
-| Reprise (G5) | destruction puis reconstruction de dev depuis le dépôt ; **RPO** : 0 pour la configuration (tout est dans Git) | vert (4 jobs) ; **RTO de 23 min 54 s** jusqu'aux stacks déployées, 29 min 19 s jusqu'aux tests verts ; destruction en 30 min 52 s |
+| Reprise (G5) | destruction puis reconstruction de dev depuis le dépôt ; **RPO** : 0 pour la configuration (tout est dans Git) | vert (4 jobs) ; **RTO de 23 min 54 s** jusqu'aux stacks déployées, 29 min 19 s jusqu'aux tests verts : **objectif < 60 min atteint** (ADR 0018) ; destruction en 30 min 52 s |
 | DORA (25.11) | 17 mises en production en 3 jours, délai médian 29 min, **taux d'échec 39,3 %** (25.11 : 2 sur 10), MTTR 1 h 08 | 8 dernières exécutions vertes |
 
 ## 3. Écarts par rapport à l'énoncé

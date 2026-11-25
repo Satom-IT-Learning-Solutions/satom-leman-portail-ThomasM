@@ -14,6 +14,8 @@ Source : workflow `preuves`, scénario `rto-dev`, **run #12** du 25.11 (commit `
 | **RPO** de la configuration et de l'infrastructure | — | **0** : tout l'état est dans Git (templates, paramètres) ; aucune donnée applicative persistée |
 | RPO des journaux de dev | — | perdus à la destruction volontaire (flux, pare-feu, WAF) : risque accepté, ADR 0018 |
 
+**Objectif (ADR 0018) : RTO de dev < 60 min — atteint**, avec 23 min 54 s jusqu'aux stacks déployées et 29 min 19 s jusqu'aux tests verts. RPO de la configuration : 0, atteint par construction.
+
 Détail de la destruction (résumé du job 1/4) : `calcul` 430 s, `portail` 246 s, `parefeu` 246 s, `vpn` 186 s, `dx` 185 s, `tgw` 155 s, `dns` 124 s, les autres ≤ 64 s.
 
 **Réserve sur la reconstruction des stacks communes :** pendant cette phase, la fusion de la PR #31 a lancé le pipeline (run #67), qui a déployé les mêmes stacks en parallèle. Les deux ont créé un change set sur `satom-commun-dns-TM` ; celui de `rto-dev` a été exécuté, ce qui a supprimé celui du pipeline (run #67 en échec : `ChangeSetNotFound`). La mesure de `rto-dev` n'a pas échoué, mais la durée des stacks communes peut en avoir été légèrement allongée. Correctif : groupe de concurrence commun aux workflows qui écrivent dans AWS (journal du 25.11).

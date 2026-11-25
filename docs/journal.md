@@ -96,4 +96,6 @@ Les 8 dernières exécutions sur `main` (#50 à #65) sont vertes. Le contrôle d
 |---|---|---|
 | #67 (PR #31, documentation) | échec | fusion pendant que `rto-dev` reconstruisait les stacks communes : deux change sets concurrents sur `satom-commun-dns-TM`, celui du pipeline supprimé (`ChangeSetNotFound`) → relance du job, puis groupe de concurrence `aws-TM` commun au pipeline sur `main`, à `preuves` et à `detruire`, avec file d'attente (`queue: max`) |
 
-*À compléter : heure de réception de l'e-mail de `panne-prod`, résultats SonarQube.*
+**SonarQube (run #69, job 2b) :** quality gate « OK », 0 bug, 0 point sensible de sécurité, 1 code smell, couverture 60,1 %, duplication 0 %, 4 377 lignes, notes A en fiabilité et en maintenabilité, mais **21 vulnérabilités et une note E en sécurité**. Le « OK » ne prouve rien : la quality gate « Sonar way » ne juge que le nouveau code, et notre serveur éphémère fait une première analyse à chaque run, sans code « nouveau ». Le résumé du job détaille désormais les problèmes par règle et par fichier, pour les trier (correction ou justification).
+
+*À compléter : heure de réception de l'e-mail de `panne-prod`, tri des 21 vulnérabilités SonarQube.*
