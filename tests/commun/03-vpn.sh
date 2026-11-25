@@ -2,7 +2,7 @@
 # Sprint 07 : VPN site à site redondant (2 sites × 2 tunnels IKEv2, BGP), clés partagées hors dépôt, alarme TunnelState
 source "$(dirname "$0")/../lib.sh"
 VS=$(sortie vpn VpnSiege); VA=$(sortie vpn VpnAgence)
-verifie C03.1 "Deux connexions VPN disponibles, rattachées au TGW, routage BGP" "available False available False" \
+verifie C03.1 "Deux connexions VPN disponibles, rattachées au TGW, routage BGP" "available false available false" \
   "$(aws ec2 describe-vpn-connections --vpn-connection-ids "$VS" "$VA" --output json \
      | jq -r --arg s "$VS" '[.VpnConnections | sort_by(.VpnConnectionId != $s)[] | "\(.State) \(.Options.StaticRoutesOnly)"] | join(" ")')"
 verifie C03.2 "IKEv2 seul, AES-256, SHA2-256, DH 14 sur les 4 tunnels" "4" \
