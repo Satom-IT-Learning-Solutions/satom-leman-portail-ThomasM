@@ -56,4 +56,38 @@ Une entrée par sprint. Indicateurs DORA calculés par `scripts/dora.py` sur l'h
 | #45 (relance complète) | échec | groupe de journaux de la Lambda recréé hors stack par Lambda (`AWSLambdaBasicExecutionRole`) → #27 (moindre privilège) |
 | #48 (PR #27) | VPN opérationnel | 4 tunnels UP, BGP, sites → app-01 ; échec de test C03.1 (booléen `false` attendu `False`) → corrigé dans #19 |
 
-*À compléter : sprints 08 à 13, mesures (`docs/mesures/`), DORA du 25.11.*
+## Mercredi 25.11 — fusion des sprints 08 à 13 et preuves mesurées
+
+| Exécution | Résultat | Contenu |
+|---|---|---|
+| #50 (PR #19) | vert | sprints 09 et 11 : ALB, WAF, CloudFront ; taux de cache 95 % |
+| #53 (PR #20) | vert | sprint 08 : Direct Connect, maquette BGP (C04) ; script des routeurs relancé à chaque démarrage |
+| #55 (PR #21) | vert | sprint 10 : Route 53, bascule, zone privée (C05) |
+| #57 (PR #22) | vert | sprint 12 : alarmes sur les SLO, runbooks, tableau de bord (T08) |
+| #59 (PR #23) | vert | sprint 13 : preuves, DORA, SonarQube, Grype |
+| #61 (PR #28) | vert | `conformite` : mesure de remplacement par Checkov (Security Hub absent du compte) |
+| #63 (PR #29) | vert | contrôles de santé à 5 s ; verdict de `panne-cible` aligné sur l'énoncé |
+| #65 (PR #30) | vert | alarme VPN sur `Minimum` |
+
+**Les preuves ont trouvé trois défauts que les tests de configuration ne voyaient pas :**
+
+| Preuve | Constat | Correctif |
+|---|---|---|
+| `conformite` #1 | GuardDuty, Config et Security Hub inactifs : score non mesurable | #28 : score Checkov de nos ressources, exemptions comptées comme des échecs (91,7 %) |
+| `panne-cible` #6 | verdict sur le mauvais SLO (0,5 % = charge nominale) ; retrait de la cible en 23 s, 18 erreurs | #29 : verdict sur la bascule < 60 s ; contrôles à 5 s → retrait en 14 s, 11 erreurs (#9) |
+| `coupure-vpn` #8 | alarme TunnelState jamais déclenchée : `Maximum` reste à 1 tant qu'un tunnel tient | #30 : `Minimum` ; alarme en 118 s (#10) ; C03.7 vérifie la statistique |
+
+Résultats détaillés : `docs/mesures/`.
+
+**DORA au soir du 25.11** (28 exécutions sur `main`, calcul de `scripts/dora.py`) :
+
+| Indicateur DORA | Valeur |
+|---|---|
+| Fréquence de déploiement en production | 17 mises en production sur 3 jours actifs (5,7 par jour) |
+| Délai de mise en production (médiane) | 29 min |
+| Taux d'échec des changements | 39,3 % (11 sur 28) ; par jour : 23.11 7 sur 15, 24.11 2 sur 3, **25.11 2 sur 10** (#45 et #48, dans le tableau ci-dessus du 24.11) |
+| MTTR (médiane) | 1 h 08 min |
+
+Les 8 dernières exécutions sur `main` (#50 à #65) sont vertes. Le contrôle des droits IAM (ADR 0012) a supprimé la principale cause d'échec du 23.11 : aucun échec du 24 et du 25.11 ne vient d'un droit manquant à un rôle de la pipeline. Les échecs restants viennent de l'environnement (limite de vCPU du compte partagé, runtime Lambda) et d'une lecture de test.
+
+*À compléter : RTO de dev (`rto-dev`, run #12), heure de réception de l'e-mail de `panne-prod`, résultats SonarQube.*
