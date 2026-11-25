@@ -1,0 +1,24 @@
+# ADR 0015 — Direct Connect en voie principale, VPN en secours
+
+- **Statut** : accepté (sprint 08). La revue d'ADR est obligatoire pour ce choix de voie principale et de bascule.
+- **Contexte** :
+  - Le datacenter du client doit joindre la production avec un débit et une latence garantis.
+  - Le VPN du sprint 07 passe par Internet. Il reste disponible, mais sans garantie de débit ni de latence.
+- **Décision** :
+  - **Voie principale :** Direct Connect, par la passerelle `dxgw-leman` (ASN 64513) associée au TGW.
+  - **Résilience :** deux connexions dans deux emplacements distincts, avec BFD.
+  - **Choix de la voie :**
+    - côté client, local-pref 200 sur Direct Connect contre 100 sur le VPN ;
+    - côté AWS, le TGW préfère nativement Direct Connect au VPN, et un AS-path allongé est appliqué sur le VPN.
+  - **Filtres :**
+    - préfixes autorisés de l'association limités à la prod ;
+    - côté client, refus de 0.0.0.0/0 et acceptation de 10.0.0.0/8 le 24 seulement ;
+    - aucune route par défaut, dans un sens ou dans l'autre.
+  - **Ce qui est déployé :** la passerelle et son association.
+  - **Ce qui ne l'est pas :** la connexion physique et le VIF de transit.
+  - **Maquette :** la politique de routage est appliquée et testée sur le VPN du siège (tunnel 1 = principale, tunnel 2 = secours). Voir `docs/direct-connect.md`.
+- **Conséquences** :
+  - La bascule Direct Connect → VPN est automatique : la session BGP tombe, et le VPN prend le relais.
+  - Son délai dépend de BFD, en ordre de grandeur la seconde. Il est mesuré sur la maquette avec les temporisateurs du VPN (DPD 10 s, BGP 10/30 s), donc plus lent qu'avec Direct Connect.
+  - L'association de la passerelle ajoute un attachement facturé au TGW (environ 0,05 USD/h). Le paramètre `ActiverAssociationDx=false` le retire sans toucher à la passerelle.
+  - Aucune mesure de débit n'est présentée, faute de lien.

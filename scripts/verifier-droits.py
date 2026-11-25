@@ -22,7 +22,9 @@ os.chdir(RACINE)
 REGION, COMPTE = "eu-north-1", "123456789012"
 
 # Politique gérée AmazonVPCReachabilityAnalyzerFullAccessPolicy (v4), attachée au rôle de déploiement
-RA_GEREE = """ec2:CreateNetworkInsightsPath ec2:DeleteNetworkInsightsAnalysis ec2:DeleteNetworkInsightsPath
+RA_GEREE = """directconnect:DescribeConnections directconnect:DescribeDirectConnectGatewayAssociations
+directconnect:DescribeDirectConnectGatewayAttachments directconnect:DescribeDirectConnectGateways
+directconnect:DescribeVirtualGateways directconnect:DescribeVirtualInterfaces ec2:CreateNetworkInsightsPath ec2:DeleteNetworkInsightsAnalysis ec2:DeleteNetworkInsightsPath
 ec2:DescribeAvailabilityZones ec2:DescribeCustomerGateways ec2:DescribeInstances ec2:DescribeInternetGateways
 ec2:DescribeManagedPrefixLists ec2:DescribeNatGateways ec2:DescribeNetworkAcls ec2:DescribeNetworkInsightsAnalyses
 ec2:DescribeNetworkInsightsPaths ec2:DescribeNetworkInterfaces ec2:DescribePrefixLists ec2:DescribeRegions

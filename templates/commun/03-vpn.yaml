@@ -4,8 +4,8 @@ Description: >-
   les deux sites du client (siege et agence), simules par des VPC avec un routeur strongSwan + FRR.
 
 Metadata:
-  Version: "1.0"
-  Sprint: "07"
+  Version: "1.1"
+  Sprint: "07-08"
   # ADR 0013. Les passerelles client de l'enonce (203.0.113.10 et 198.51.100.20) sont des adresses de documentation
   # (RFC 5737) : aucun tunnel ne peut s'y monter. Chaque site est donc simule par un VPC dont le routeur porte une IP
   # elastique, qui sert d'adresse de passerelle client. Cles partagees : Secrets Manager (jamais dans le depot), lues
@@ -118,7 +118,7 @@ Resources:
             comment: Aucune variable d'environnement
     Properties:
       FunctionName: satom-vpn-infos-TM
-      Description: Retourne l'attachement TGW et les IP exterieures des tunnels d'une connexion VPN
+      Description: Retourne l'attachement TGW (VPN ou Direct Connect) et les IP exterieures des tunnels VPN
       Runtime: python3.12
       Handler: index.handler
       Timeout: 120
@@ -145,6 +145,15 @@ Resources:
                   return repondre(event, context, "SUCCESS", {}, event.get("PhysicalResourceId", "aucun"))
               try:
                   p = event["ResourceProperties"]
+                  if "DxGatewayId" in p:   # sprint 08 : attachement TGW d'une passerelle Direct Connect
+                      a = ec2.describe_transit_gateway_attachments(Filters=[
+                          {"Name": "resource-id", "Values": [p["DxGatewayId"]]},
+                          {"Name": "resource-type", "Values": ["direct-connect-gateway"]},
+                          {"Name": "state", "Values": ["available"]}])["TransitGatewayAttachments"]
+                      if not a:
+                          raise RuntimeError("attachement Direct Connect introuvable")
+                      return repondre(event, context, "SUCCESS",
+                                              {"AttachementId": a[0]["TransitGatewayAttachmentId"]}, p["DxGatewayId"] + "-tgw")
                   vpn = ec2.describe_vpn_connections(VpnConnectionIds=[p["VpnConnectionId"]])["VpnConnections"][0]
                   tunnels = {t["TunnelInsideCidr"]: t["OutsideIpAddress"] for t in vpn["Options"]["TunnelOptions"]}
                   attachement = None
@@ -572,15 +581,31 @@ Resources:
         - Key: Role
           Value: routeur-vpn
       UserData:
+        # MIME : cloud-init rejoue le script a CHAQUE demarrage (scripts-user, always). Sans cela, un redemarrage perd les
+        # interfaces de tunnel (non persistantes), et une mise a jour du script (arret/demarrage par CloudFormation)
+        # ne serait jamais appliquee. Le script est rejouable sans dommage.
         Fn::Base64: !Sub
           - |
+            Content-Type: multipart/mixed; boundary="//"
+            MIME-Version: 1.0
+
+            --//
+            Content-Type: text/cloud-config; charset="us-ascii"
+
+            #cloud-config
+            cloud_final_modules:
+            - [scripts-user, always]
+
+            --//
+            Content-Type: text/x-shellscript; charset="us-ascii"
+
             #!/bin/bash
             # Routeur du site siege : strongSwan (IKEv2, interfaces XFRM, NAT-T) + FRR (BGP avec le TGW, ASN 64512)
             exec > /var/log/routeur-satom.log 2>&1
             set -x
             export DEBIAN_FRONTEND=noninteractive
             for _ in $(seq 1 30); do
-              apt-get update -q && apt-get install -y -q charon-systemd strongswan-swanctl frr python3-boto3 && break
+              apt-get update -q && apt-get install -y -q charon-systemd strongswan-swanctl frr python3-boto3 jq && break
               sleep 10
             done
             cle() { python3 -c 'import sys, boto3; print(boto3.client("secretsmanager", region_name=sys.argv[2]).get_secret_value(SecretId=sys.argv[1])["SecretString"])' "$1" "${AWS::Region}"; }
@@ -593,13 +618,15 @@ Resources:
             DEV=$(ip route show default | awk '{print $5; exit}')
             sysctl -w net.ipv4.ip_forward=1
             sysctl -w net.ipv4.conf.all.rp_filter=2
+            ip link del ipsec1 2>/dev/null; ip link del ipsec2 2>/dev/null
             ip link add ipsec1 type xfrm dev "$DEV" if_id 1
             ip addr add 169.254.10.2/30 dev ipsec1
             ip link set ipsec1 up mtu 1400
             ip link add ipsec2 type xfrm dev "$DEV" if_id 2
             ip addr add 169.254.10.6/30 dev ipsec2
             ip link set ipsec2 up mtu 1400
-            iptables -t mangle -A FORWARD -o ipsec+ -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+            iptables -t mangle -C FORWARD -o ipsec+ -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null ||
+              iptables -t mangle -A FORWARD -o ipsec+ -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
             cat > /etc/strongswan.d/zz-satom.conf <<'FIN'
             charon {
               install_routes = no
@@ -691,21 +718,42 @@ Resources:
             frr defaults traditional
             hostname routeur-siege
             log syslog informational
+            ! sprint 08 (maquette) : tunnel 1 = voie principale, tunnel 2 = secours ; prefixes filtres, aucune route par defaut
+            ip prefix-list AWS-ENTREE seq 5 deny 0.0.0.0/0
+            ip prefix-list AWS-ENTREE seq 10 permit 10.0.0.0/8 le 24
+            ip prefix-list SITE-SORTIE seq 10 permit ${Cidr}
+            route-map PRINCIPALE-ENTREE permit 10
+             match ip address prefix-list AWS-ENTREE
+             set local-preference 200
+            route-map SECOURS-ENTREE permit 10
+             match ip address prefix-list AWS-ENTREE
+             set local-preference 100
+            route-map PRINCIPALE-SORTIE permit 10
+             match ip address prefix-list SITE-SORTIE
+            route-map SECOURS-SORTIE permit 10
+             match ip address prefix-list SITE-SORTIE
+             set as-path prepend 65010 65010
             router bgp 65010
              bgp router-id 192.168.10.10
              no bgp ebgp-requires-policy
              neighbor 169.254.10.1 remote-as 64512
+             neighbor 169.254.10.1 description principale
              neighbor 169.254.10.1 timers 10 30
              neighbor 169.254.10.5 remote-as 64512
+             neighbor 169.254.10.5 description secours
              neighbor 169.254.10.5 timers 10 30
              address-family ipv4 unicast
               network ${Cidr}
-              maximum-paths 2
+              neighbor 169.254.10.1 route-map PRINCIPALE-ENTREE in
+              neighbor 169.254.10.1 route-map PRINCIPALE-SORTIE out
+              neighbor 169.254.10.5 route-map SECOURS-ENTREE in
+              neighbor 169.254.10.5 route-map SECOURS-SORTIE out
              exit-address-family
             FIN
             systemctl enable frr
             systemctl restart frr
             echo "routeur pret"
+            --//--
           - T1: !GetAtt InfosSiege.Tunnel1Ip
             T2: !GetAtt InfosSiege.Tunnel2Ip
             Eip: !Ref EipSiege
@@ -1028,15 +1076,31 @@ Resources:
         - Key: Role
           Value: routeur-vpn
       UserData:
+        # MIME : cloud-init rejoue le script a CHAQUE demarrage (scripts-user, always). Sans cela, un redemarrage perd les
+        # interfaces de tunnel (non persistantes), et une mise a jour du script (arret/demarrage par CloudFormation)
+        # ne serait jamais appliquee. Le script est rejouable sans dommage.
         Fn::Base64: !Sub
           - |
+            Content-Type: multipart/mixed; boundary="//"
+            MIME-Version: 1.0
+
+            --//
+            Content-Type: text/cloud-config; charset="us-ascii"
+
+            #cloud-config
+            cloud_final_modules:
+            - [scripts-user, always]
+
+            --//
+            Content-Type: text/x-shellscript; charset="us-ascii"
+
             #!/bin/bash
             # Routeur du site agence : strongSwan (IKEv2, interfaces XFRM, NAT-T) + FRR (BGP avec le TGW, ASN 64512)
             exec > /var/log/routeur-satom.log 2>&1
             set -x
             export DEBIAN_FRONTEND=noninteractive
             for _ in $(seq 1 30); do
-              apt-get update -q && apt-get install -y -q charon-systemd strongswan-swanctl frr python3-boto3 && break
+              apt-get update -q && apt-get install -y -q charon-systemd strongswan-swanctl frr python3-boto3 jq && break
               sleep 10
             done
             cle() { python3 -c 'import sys, boto3; print(boto3.client("secretsmanager", region_name=sys.argv[2]).get_secret_value(SecretId=sys.argv[1])["SecretString"])' "$1" "${AWS::Region}"; }
@@ -1049,13 +1113,15 @@ Resources:
             DEV=$(ip route show default | awk '{print $5; exit}')
             sysctl -w net.ipv4.ip_forward=1
             sysctl -w net.ipv4.conf.all.rp_filter=2
+            ip link del ipsec1 2>/dev/null; ip link del ipsec2 2>/dev/null
             ip link add ipsec1 type xfrm dev "$DEV" if_id 1
             ip addr add 169.254.20.2/30 dev ipsec1
             ip link set ipsec1 up mtu 1400
             ip link add ipsec2 type xfrm dev "$DEV" if_id 2
             ip addr add 169.254.20.6/30 dev ipsec2
             ip link set ipsec2 up mtu 1400
-            iptables -t mangle -A FORWARD -o ipsec+ -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+            iptables -t mangle -C FORWARD -o ipsec+ -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null ||
+              iptables -t mangle -A FORWARD -o ipsec+ -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
             cat > /etc/strongswan.d/zz-satom.conf <<'FIN'
             charon {
               install_routes = no
@@ -1147,21 +1213,42 @@ Resources:
             frr defaults traditional
             hostname routeur-agence
             log syslog informational
+            ! sprint 08 (maquette) : tunnel 1 = voie principale, tunnel 2 = secours ; prefixes filtres, aucune route par defaut
+            ip prefix-list AWS-ENTREE seq 5 deny 0.0.0.0/0
+            ip prefix-list AWS-ENTREE seq 10 permit 10.0.0.0/8 le 24
+            ip prefix-list SITE-SORTIE seq 10 permit ${Cidr}
+            route-map PRINCIPALE-ENTREE permit 10
+             match ip address prefix-list AWS-ENTREE
+             set local-preference 200
+            route-map SECOURS-ENTREE permit 10
+             match ip address prefix-list AWS-ENTREE
+             set local-preference 100
+            route-map PRINCIPALE-SORTIE permit 10
+             match ip address prefix-list SITE-SORTIE
+            route-map SECOURS-SORTIE permit 10
+             match ip address prefix-list SITE-SORTIE
+             set as-path prepend 65020 65020
             router bgp 65020
              bgp router-id 192.168.20.10
              no bgp ebgp-requires-policy
              neighbor 169.254.20.1 remote-as 64512
+             neighbor 169.254.20.1 description principale
              neighbor 169.254.20.1 timers 10 30
              neighbor 169.254.20.5 remote-as 64512
+             neighbor 169.254.20.5 description secours
              neighbor 169.254.20.5 timers 10 30
              address-family ipv4 unicast
               network ${Cidr}
-              maximum-paths 2
+              neighbor 169.254.20.1 route-map PRINCIPALE-ENTREE in
+              neighbor 169.254.20.1 route-map PRINCIPALE-SORTIE out
+              neighbor 169.254.20.5 route-map SECOURS-ENTREE in
+              neighbor 169.254.20.5 route-map SECOURS-SORTIE out
              exit-address-family
             FIN
             systemctl enable frr
             systemctl restart frr
             echo "routeur pret"
+            --//--
           - T1: !GetAtt InfosAgence.Tunnel1Ip
             T2: !GetAtt InfosAgence.Tunnel2Ip
             Eip: !Ref EipAgence
@@ -1187,6 +1274,11 @@ Resources:
       OKActions: [!ImportValue satom-prod-alertes-TM-SujetAlertes]
 
 Outputs:
+  FonctionInfos:
+    Description: Ressource personnalisee reutilisee par la stack Direct Connect (sprint 08)
+    Value: !GetAtt FonctionInfosVpn.Arn
+    Export:
+      Name: !Sub ${AWS::StackName}-FonctionInfos
   TableSites:
     Value: !Ref TableSites
     Export:

@@ -16,7 +16,7 @@
     "vpc-lattice:CreateServiceNetworkVpcEndpointAssociation": "VPCEndpoint de type ServiceNetwork, non utilisé",
     "vpc-lattice:DescribeServiceNetworkVpcEndpointAssociation": "idem",
     "vpce:AllowMultiRegion": "VPCEndpoint interrégional, non utilisé",
-    "sts:AssumeRole": "VPCPeeringConnection entre comptes (PeerRoleArn), non utilisé : peering dans le même compte",
+    "sts:AssumeRole": "propositions entre comptes (PeerRoleArn du peering, AcceptDirectConnectGatewayAssociationProposalRoleArn) : non utilisées, tout est dans le même compte",
     "iam:PutRolePermissionsBoundary": "PermissionsBoundary, non utilisée",
     "iam:DeleteRolePermissionsBoundary": "idem",
     "logs:PutDataProtectionPolicy": "LogGroup DataProtectionPolicy, non utilisée",
