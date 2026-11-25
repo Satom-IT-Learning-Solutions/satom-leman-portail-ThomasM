@@ -769,7 +769,7 @@ Resources:
       Dimensions:
         - Name: VpnId
           Value: !Ref VpnSiege
-      Statistic: Maximum
+      Statistic: Minimum   # Minimum sur VpnId : 0 dès qu'un des 2 tunnels tombe (Maximum ne réagit qu'à la perte des deux)
       Period: 300
       EvaluationPeriods: 1
       Threshold: 1
@@ -1264,7 +1264,7 @@ Resources:
       Dimensions:
         - Name: VpnId
           Value: !Ref VpnAgence
-      Statistic: Maximum
+      Statistic: Minimum   # Minimum sur VpnId : 0 dès qu'un des 2 tunnels tombe (Maximum ne réagit qu'à la perte des deux)
       Period: 300
       EvaluationPeriods: 1
       Threshold: 1

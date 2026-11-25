@@ -25,9 +25,10 @@ verifie C03.5 "Séparation : la table sites ne connaît que la prod, la table de
   "sites:$(rt "$(sortie vpn TableSites)" propagated) dev:$(rt "$(sortie tgw TableDev)" propagated)"
 verifie C03.6 "Clés partagées dans Secrets Manager (4 secrets satom/vpn/*), aucune dans le dépôt" "4" \
   "$(aws secretsmanager list-secrets --filters Key=name,Values=satom/vpn/ --output json | jq '[.SecretList[] | select(.Name | test("^satom/vpn/(siege|agence)-tunnel[12]-TM-"))] | length')"
-verifie C03.7 "Alarmes TunnelState des deux sites, avec action SNS" "2 2" \
+# Minimum : l'alarme doit réagir à la perte d'UN tunnel (preuves #8 : avec Maximum, elle ne s'est pas déclenchée)
+verifie C03.7 "Alarmes TunnelState des deux sites (Minimum < 1 : un tunnel perdu suffit), avec action SNS" "2 2" \
   "$(aws cloudwatch describe-alarms --alarm-names satom-vpn-siege-tunnels-TM satom-vpn-agence-tunnels-TM --output json \
-     | jq -r '"\(.MetricAlarms | length) \([.MetricAlarms[] | select(.MetricName == "TunnelState" and (.AlarmActions | length) > 0)] | length)"')"
+     | jq -r '"\(.MetricAlarms | length) \([.MetricAlarms[] | select(.MetricName == "TunnelState" and .Statistic == "Minimum" and .Threshold == 1 and (.AlarmActions | length) > 0)] | length)"')"
 verifie C03.8 "Métrique TunnelState publiée dans CloudWatch pour les deux connexions" "2" \
   "$(aws cloudwatch list-metrics --namespace AWS/VPN --metric-name TunnelState --output json \
      | jq --arg s "$VS" --arg a "$VA" '[.Metrics[] | select(.Dimensions | length == 1) | .Dimensions[0].Value | select(. == $s or . == $a)] | unique | length')"
