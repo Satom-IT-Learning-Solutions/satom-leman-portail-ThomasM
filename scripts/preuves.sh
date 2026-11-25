@@ -91,6 +91,11 @@ panne-prod)   # sprints 10 et 12 : panne totale du portail de prod → bascule D
   ZP=$(sortie_de commun dns ZonePubliqueId); NS=$(aws route53 get-hosted-zone --id "$ZP" --query 'DelegationSet.NameServers[0]' --output text)
   NOM="etat.portail.$(jq -r .ZonePublique parameters/commun.json)"; W1=$(sortie_de prod calcul Web01); W2=$(sortie_de prod calcul Web02)
   etat() { dig +short TXT "$NOM" "@$NS" | tr -d '"'; }
+  ALARME=satom-prod-alb-5xx-TM; SUJET=satom-alertes-prod-TM
+  etat_alarme() { aws cloudwatch describe-alarms --alarm-names "$ALARME" --query 'MetricAlarms[0].StateValue' --output text; }
+  # une preuve précédente (panne-cible) peut avoir laissé l'alarme en ALARM : sans retour à OK, aucune transition à mesurer
+  for _ in $(seq 1 60); do [ "$(etat_alarme)" = OK ] && break; sleep 10; done
+  ligne "Alarme $ALARME avant la panne" "$(etat_alarme)"
   ligne "Réponse DNS avant la panne" "$(etat)"
   T0=$(maintenant); sur_instance "$W1" "systemctl stop nginx" >/dev/null; sur_instance "$W2" "systemctl stop nginx" >/dev/null
   ligne "Panne provoquée" "$(horodatage)"
@@ -98,17 +103,29 @@ panne-prod)   # sprints 10 et 12 : panne totale du portail de prod → bascule D
   for _ in $(seq 1 180); do   # 6 minutes au plus ; des requêtes entretiennent les 5xx de l'ALB
     curl -s -o /dev/null -m 5 "$CF/sante"
     [ -z "$TD" ] && [ "$(etat)" = secours-dev ] && TD=$(maintenant)
-    [ -z "$TA" ] && [ "$(aws cloudwatch describe-alarms --alarm-names satom-prod-alb-5xx-TM --query 'MetricAlarms[0].StateValue' --output text)" = ALARM ] && TA=$(maintenant)
+    [ -z "$TA" ] && [ "$(etat_alarme)" = ALARM ] && TA=$(maintenant)
     [ -n "$TD" ] && [ -n "$TA" ] && break; sleep 2; done
   ligne "Bascule DNS vers le secours (etat.portail = secours-dev) après" "${TD:+$((TD - T0)) s}"
-  ligne "Alarme satom-prod-alb-5xx-TM en ALARM après" "${TA:+$((TA - T0)) s (notification SNS envoyée à cet instant)}"
-  ligne "Réception de l'e-mail" "à relever dans la boîte (objectif < 5 min après $(date -u -d "@$T0" +'%H:%M:%S UTC'))"
+  ligne "Alarme satom-prod-alb-5xx-TM en ALARM après" "${TA:+$((TA - T0)) s (publication sur le sujet SNS à cet instant)}"
   sur_instance "$W1" "systemctl start nginx" >/dev/null; sur_instance "$W2" "systemctl start nginx" >/dev/null; T2=$(maintenant)
   ligne "Service rétabli" "$(horodatage)"
   TR=""; for _ in $(seq 1 90); do [ "$(etat)" = prod ] && { TR=$(maintenant); break; }; sleep 2; done
   ligne "Retour DNS sur la production après" "${TR:+$((TR - T2)) s}"
-  OK=1; [ -n "$TD" ] && [ $((TD - T0)) -lt 60 ] && [ -n "$TA" ] && [ $((TA - T0)) -lt 300 ] && OK=0
-  verdict "bascule DNS < 60 s et alarme < 5 min" "$OK" ;;
+  # preuve d'envoi : notifications remises par SNS à l'abonnement e-mail dans les 2 minutes qui suivent l'alarme
+  # (métrique publiée par SNS avec 1 à 2 minutes de retard : jusqu'à 5 minutes d'attente)
+  NE=0
+  if [ -n "$TA" ]; then
+    for _ in $(seq 1 30); do
+      NE=$(aws cloudwatch get-metric-statistics --namespace AWS/SNS --metric-name NumberOfNotificationsDelivered \
+        --dimensions Name=TopicName,Value="$SUJET" --start-time "$(date -u -d "@$((TA / 60 * 60))" +%FT%TZ)" \
+        --end-time "$(date -u -d "@$((TA / 60 * 60 + 180))" +%FT%TZ)" --period 60 --statistics Sum \
+        --query 'sum(Datapoints[].Sum)' --output text)
+      [ "${NE%.*}" -ge 1 ] 2>/dev/null && break; NE=0; sleep 10; done
+  fi
+  ligne "Notifications remises par SNS à l'abonnement e-mail (minute de l'alarme et 2 suivantes)" "${NE%.*}"
+  ligne "Réception dans la boîte" "à relever (objectif < 5 min après $(date -u -d "@$T0" +'%H:%M:%S UTC'))"
+  OK=1; [ -n "$TD" ] && [ $((TD - T0)) -lt 60 ] && [ -n "$TA" ] && [ $((TA - T0)) -lt 300 ] && [ "${NE%.*}" -ge 1 ] 2>/dev/null && OK=0
+  verdict "bascule DNS < 60 s, alarme < 5 min et notification e-mail remise par SNS" "$OK" ;;
 
 coupure-vpn)  # sprints 07 et 08 : coupure du tunnel principal du siège ; bascule BGP, interruption, alarme TunnelState
   entete "coupure du tunnel 1 (voie principale) du siège"
