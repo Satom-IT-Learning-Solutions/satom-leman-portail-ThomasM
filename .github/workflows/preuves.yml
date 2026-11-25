@@ -43,6 +43,9 @@ jobs:
         if: inputs.scenario == 'charge' || inputs.scenario == 'panne-cible'
       - name: dig
         run: command -v dig || sudo apt-get install -y -q dnsutils
+      - name: Checkov (mesure de remplacement du scénario conformite, ADR 0017)
+        if: inputs.scenario == 'conformite'
+        run: pip install --quiet checkov==3.4.6
       - name: Scénario ${{ inputs.scenario }}
         run: scripts/preuves.sh "${{ inputs.scenario }}"
       - uses: actions/upload-artifact@v4
