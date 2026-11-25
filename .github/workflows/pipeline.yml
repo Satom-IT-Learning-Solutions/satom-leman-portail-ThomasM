@@ -140,9 +140,9 @@ jobs:
             # serveur éphémère : chaque run est une première analyse ; la quality gate « Sonar way » ne porte que
             # sur le nouveau code, elle passe donc toujours. Le détail ci-dessous porte sur tout le code.
             echo; echo "> Quality gate évaluée sur le nouveau code uniquement : sans portée ici (première analyse à chaque run). Voir le détail."
-            echo; echo "| Règle | Type | Gravité | Nombre | Fichiers | Exemple de message |"; echo "|---|---|---|---|---|---|"
+            echo; echo "| Règle | Type | Gravité | Nombre | Fichier:ligne | Exemple de message |"; echo "|---|---|---|---|---|---|"
             jq -r '.issues | group_by(.rule)[]
-              | "| \(.[0].rule) | \(.[0].type) | \(.[0].severity) | \(length) | \([.[].component | split(":")[1]] | unique | join(", "))"
+              | "| \(.[0].rule) | \(.[0].type) | \(.[0].severity) | \(length) | \([.[] | "\(.component | split(":")[1]):\(.line // "-")"] | join(", "))"
                 + " | \(.[0].message | gsub("\\|"; "/") | .[0:110]) |"' sonarqube/problemes.json
           } | tee sonarqube/rapport.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
