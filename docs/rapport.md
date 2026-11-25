@@ -2,7 +2,7 @@
 
 *TP final SatomCloudNetwork. Dépôt `satom-leman-portail-thomas`, région eu-north-1. Trois pages au plus.*
 
-> **Version du 25.11 au soir.** Mesures détaillées dans `docs/mesures/` ; il reste à compléter le RTO, l'heure de réception de l'e-mail d'alerte et SonarQube.
+> **Version du 25.11 au soir.** Mesures détaillées dans `docs/mesures/` ; il reste à compléter l'heure de réception de l'e-mail d'alerte et SonarQube.
 
 ## 1. Architecture
 
@@ -42,7 +42,7 @@ VPC prod 10.0/16 et dev 10.1/16 (2 zones) : privé → Network Firewall (liste b
 | Performance (G3) | k6 p95 / p99 / erreurs ; ZAP 0 alerte haute ; Lighthouse ≥ 85/90 ; cache > 80 % | vert : p95 **348 ms**, p99 353 ms, 0 % d'erreur ; ZAP 0 haute (1 moyenne : en-tête CSP) ; Lighthouse 100/100 ; cache **100 %** (50/50) |
 | DNS | dig extérieur et intérieur, résolution < 100 ms, **bascule < 60 s** | vert (C05) ; panne totale de la prod : bascule DNS en **39 s**, retour en 20 s |
 | Supervision (G4) | 5xx provoquées → alarme et e-mail < 5 min ; une procédure par alarme | vert (T08) ; alarme 5xx et notification SNS en **166 s** ; réception de l'e-mail : à compléter |
-| Reprise (G5) | **RTO** de dev : à compléter ; **RPO** : 0 pour la configuration (tout est dans Git) | à compléter |
+| Reprise (G5) | destruction puis reconstruction de dev depuis le dépôt ; **RPO** : 0 pour la configuration (tout est dans Git) | vert (4 jobs) ; **RTO de 23 min 54 s** jusqu'aux stacks déployées, 29 min 19 s jusqu'aux tests verts ; destruction en 30 min 52 s |
 | DORA (25.11) | 17 mises en production en 3 jours, délai médian 29 min, **taux d'échec 39,3 %** (25.11 : 2 sur 10), MTTR 1 h 08 | 8 dernières exécutions vertes |
 
 ## 3. Écarts par rapport à l'énoncé
@@ -70,7 +70,7 @@ Le 23.11, 7 exécutions sur 15 ont échoué. Les 7 ont été récupérées par u
 
   **Action :** contrôle automatique des droits en PR (ADR 0012). Il compare les permissions publiées par le registre CloudFormation pour chaque ressource, et chaque appel de la CLI des tests, aux deux rôles. Rejoué sur l'historique, il aurait arrêté deux de ces échecs ; les deux autres sont maintenant dans ses tables. La version de cfn-lint est figée pour que ce contrôle soit reproductible.
 - **3 échecs venaient de tests** qui ne prévoyaient pas une évolution d'un sprint suivant (exception du peering) ou qui lisaient mal la CLI (`--query` appliqué page par page). **Action :** exceptions documentées et vérifiées une à une ; résultats lus en JSON.
-- **Résultat :** aucun échec des 24 et 25.11 ne vient d'un droit manquant. Les 4 échecs de ces deux jours viennent de l'environnement (runtime Lambda sans `cfnresponse`, limite de 32 vCPU du compte partagé, groupe de journaux recréé par Lambda) et d'une lecture de test. Le 25.11 : 2 échecs sur 10 (#45 et #48, le matin), puis 8 exécutions vertes.
+- **Résultat :** aucun échec des 24 et 25.11 ne vient d'un droit manquant. Les 4 échecs de ces deux jours viennent de l'environnement (runtime Lambda sans `cfnresponse`, limite de 32 vCPU du compte partagé, groupe de journaux recréé par Lambda) et d'une lecture de test. Le 25.11 : 2 échecs sur 10 (#45 et #48, le matin), puis 8 exécutions vertes. Le soir, #67 a échoué parce qu'une fusion a déployé les stacks communes pendant que `rto-dev` les reconstruisait. **Action :** un seul groupe de concurrence pour tous les workflows qui écrivent dans AWS, avec file d'attente.
 - **Les preuves mesurées ont trouvé trois défauts** que les tests de configuration ne voyaient pas :
   - l'alarme VPN utilisait `Maximum`, qui ne réagit qu'à la perte des deux tunnels (corrigé : `Minimum`, alarme en 118 s) ;
   - le verdict de la panne d'une cible appliquait le SLO de charge nominale (corrigé ; contrôles de santé passés à 5 s : retrait en 14 s au lieu de 23 s) ;

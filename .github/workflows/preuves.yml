@@ -14,9 +14,13 @@ on:
 permissions:
   contents: read
 
+# Un seul workflow à la fois sur les ressources AWS (pipeline sur main, preuves, destruction) : le 25.11,
+# une fusion pendant rto-dev a créé un change set concurrent sur satom-commun-dns-TM (run #67, ChangeSetNotFound).
+# queue: max : les runs en attente forment une file (sans elle, un nouveau run en attente annule le précédent).
 concurrency:
-  group: preuves
+  group: aws-TM
   cancel-in-progress: false
+  queue: max
 
 env:
   AWS_REGION: eu-north-1
