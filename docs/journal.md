@@ -101,4 +101,4 @@ Les exécutions #50 à #65 sont vertes ; #67 a échoué sur une collision entre 
 
 **Tri SonarQube (run #71) :** les 21 vulnérabilités sont toutes rattachées à un choix documenté ou à une limite d'IAM (`docs/mesures/sonarqube.md`). Une seule est un risque réel : `route53:*` et `cloudfront:*` sans restriction sur le rôle d'exécution, dans un compte partagé ; risque ajouté au rapport, correction prévue dans le socle. Le code smell de `dora.py` est corrigé.
 
-*À faire : relancer `panne-prod` pour mesurer la réception de l'e-mail.*
+**`panne-prod` relancé (#13), après la PR #35 :** alarme à OK avant la panne, bascule DNS en 35 s, alarme 5xx en 220 s, remise par SNS vérifiée, **e-mail reçu environ 3 min 40 s après la panne** (objectif < 5 min). L'alarme « cible hors service » a aussi été reçue. Toutes les preuves de l'énoncé sont mesurées et atteintes.

@@ -2,7 +2,29 @@
 
 Source : workflow `preuves`, résumé du run et artefact `preuves-<scénario>-<run>`. Tableaux copiés tels quels depuis les journaux des runs.
 
-## Run #11
+## Run #13 (mesure complète, après la PR #35)
+
+### Preuve : panne du portail de production (nginx arrêté sur web-01 et web-02) — 2026-11-25 22:40 UTC — 1e245bcf1ab92101a498be62026d81438fcc32ba
+
+| Mesure | Valeur |
+|---|---|
+| Alarme satom-prod-alb-5xx-TM avant la panne | OK |
+| Réponse DNS avant la panne | prod |
+| Panne provoquée | 22:41:05 UTC |
+| Bascule DNS vers le secours (etat.portail = secours-dev) après | 35 s |
+| Alarme satom-prod-alb-5xx-TM en ALARM après | 220 s (publication sur le sujet SNS à cet instant) |
+| Service rétabli | 22:44:45 UTC |
+| Retour DNS sur la production après | 21 s |
+| Notifications remises par SNS à l'abonnement e-mail (minute de l'alarme et 2 suivantes) | 1 |
+| Réception dans la boîte | à relever (objectif < 5 min après 22:40:59 UTC) |
+
+**Objectif : bascule DNS < 60 s, alarme < 5 min et notification e-mail remise par SNS — atteint**
+
+- **Réception de l'e-mail « ALARM: satom-prod-alb-5xx-TM » : 22:44 UTC**, dans la minute de l'alarme (22:44:38), soit **environ 3 min 40 s après la panne** (objectif < 5 min : **atteint**). L'heure vient de la messagerie, à la minute près.
+- L'alarme `satom-prod-cible-hs-TM` (2 serveurs hors service pendant 2 min) a aussi été reçue, pour une alarme à 22:45:09 UTC.
+- **Marge réduite :** le point de 22:41 (108 erreurs 5xx, seuil 5) n'a été évalué qu'à 22:44:38. Ce délai vient de la publication des métriques de l'ALB dans CloudWatch, pas de notre configuration. L'alarme est arrivée en 157 s au run #11 et en 220 s ici : il reste 80 s de marge sur l'objectif de 5 min.
+
+## Run #11 (premier essai : e-mail non remis)
 
 ### Preuve : panne du portail de production (nginx arrêté sur web-01 et web-02) — 2026-11-25 15:21 UTC — 8f15e8cfd517ac98d3f699542637201812345250
 

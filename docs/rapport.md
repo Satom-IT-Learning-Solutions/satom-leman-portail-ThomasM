@@ -2,7 +2,7 @@
 
 *TP final SatomCloudNetwork. Dépôt `satom-leman-portail-thomas`, région eu-north-1. Trois pages au plus.*
 
-> **Version du 25.11 au soir.** Mesures détaillées dans `docs/mesures/` ; il reste à relancer `panne-prod` pour mesurer la réception de l'e-mail.
+> **Version du 25.11 au soir.** Toutes les mesures sont détaillées dans `docs/mesures/`.
 
 ## 1. Architecture
 
@@ -40,8 +40,8 @@ VPC prod 10.0/16 et dev 10.1/16 (2 zones) : privé → Network Firewall (liste b
 | Direct Connect | passerelle associée, prod seule annoncée ; maquette local-pref 200/100, aucune route par défaut | vert (C04.1 à C04.5) |
 | Portail | HTTPS 200, ALB injoignable en direct, répartition web-01/web-02, SQLi et Log4j bloqués (403), HSTS ; panne d'une cible | vert (T07.1 à T07.13) ; cible retirée en **14 s** (objectif < 60 s ; 23 s avant les contrôles à 5 s), 0,96 % d'erreurs pendant la panne |
 | Performance (G3) | k6 p95 / p99 / erreurs ; ZAP 0 alerte haute ; Lighthouse ≥ 85/90 ; cache > 80 % | vert : p95 **348 ms**, p99 353 ms, 0 % d'erreur ; ZAP 0 haute (1 moyenne : en-tête CSP) ; Lighthouse 100/100 ; cache **100 %** (50/50) |
-| DNS | dig extérieur et intérieur, résolution < 100 ms, **bascule < 60 s** | vert (C05) ; panne totale de la prod : bascule DNS en **39 s**, retour en 20 s |
-| Supervision (G4) | 5xx provoquées → alarme et e-mail < 5 min ; une procédure par alarme | alarme 5xx en **157 s** ; **e-mail non remis le 25.11** : abonnement non confirmé, alors que T08.6 le comptait (test corrigé) ; après confirmation, alertes VPN reçues dans la minute |
+| DNS | dig extérieur et intérieur, résolution < 100 ms, **bascule < 60 s** | vert (C05) ; panne totale de la prod : bascule DNS en **35 et 39 s** (#13, #11), retour en 20 à 21 s |
+| Supervision (G4) | 5xx provoquées → alarme et e-mail < 5 min ; une procédure par alarme | vert (T08) ; panne totale (#13) : bascule DNS en **35 s**, alarme 5xx en **220 s**, **e-mail reçu ~3 min 40 s après la panne** (objectif < 5 min) ; premier essai (#11) sans e-mail : abonnement non confirmé, que T08.6 acceptait (corrigé) |
 | Reprise (G5) | destruction puis reconstruction de dev depuis le dépôt ; **RPO** : 0 pour la configuration (tout est dans Git) | vert (4 jobs) ; **RTO de 23 min 54 s** jusqu'aux stacks déployées, 29 min 19 s jusqu'aux tests verts : **objectif < 60 min atteint** (ADR 0018) ; destruction en 30 min 52 s |
 | DORA (25.11, 22 h) | 19 mises en production en 3 jours, délai médian 29 min, **taux d'échec 38,7 %** (12 sur 31 ; 25.11 : 3 sur 13), MTTR 1 h 04 | tous les échecs récupérés par une PR |
 
