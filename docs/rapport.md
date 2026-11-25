@@ -2,7 +2,7 @@
 
 *TP final SatomCloudNetwork. Dépôt `satom-leman-portail-thomas`, région eu-north-1. Trois pages au plus.*
 
-> **Brouillon du 23.11 au soir.** Les valeurs marquées « à compléter » viennent des exécutions du 24.11 (`docs/mesures/`).
+> **Version du 25.11 au soir.** Mesures détaillées dans `docs/mesures/` ; il reste à compléter le RTO, l'heure de réception de l'e-mail d'alerte et SonarQube.
 
 ## 1. Architecture
 
@@ -36,14 +36,14 @@ VPC prod 10.0/16 et dev 10.1/16 (2 zones) : privé → Network Firewall (liste b
 | Sortie filtrée | `google.com` et `example.com` bloqués, dépôt S3 joignable, refus journalisés | vert (T05.8 à T05.10) |
 | Peering | dev-01 → app-01:8080 autorisé, → web-01:22 refusé | vert (C01.5, C01.6) |
 | TGW | séparation des tables ; chemin par le TGW (Reachability Analyzer) ; k6 : **médiane 2,18 ms contre 1,56 ms** par le peering (+0,6 ms) | vert (C02) |
-| VPN | 4 tunnels UP, BGP, trafic site → app-01 ; coupure : bascule et alarme | à compléter (C03, `coupure-vpn`) |
-| Direct Connect | passerelle associée, prod seule annoncée ; maquette local-pref 200/100, aucune route par défaut | à compléter (C04) |
-| Portail | HTTPS 200, ALB injoignable en direct, répartition web-01/web-02, SQLi et Log4j bloqués (403), HSTS | à compléter (T07) |
-| Performance (G3) | k6 p95 / p99 / erreurs ; ZAP 0 alerte haute ; Lighthouse ≥ 85/90 ; cache > 80 % | à compléter |
-| DNS | dig extérieur et intérieur, résolution < 100 ms, **bascule < 60 s** | à compléter |
-| Supervision (G4) | 5xx provoquées → alarme et e-mail < 5 min ; une procédure par alarme | à compléter |
+| VPN | 4 tunnels UP, BGP, trafic site → app-01 ; coupure du tunnel principal du siège | vert (C03) ; bascule BGP en **32 s**, 13 s d'interruption vue du siège, alarme en **118 s** après correction (§4) |
+| Direct Connect | passerelle associée, prod seule annoncée ; maquette local-pref 200/100, aucune route par défaut | vert (C04.1 à C04.5) |
+| Portail | HTTPS 200, ALB injoignable en direct, répartition web-01/web-02, SQLi et Log4j bloqués (403), HSTS ; panne d'une cible | vert (T07.1 à T07.13) ; cible retirée en **14 s** (objectif < 60 s ; 23 s avant les contrôles à 5 s), 0,96 % d'erreurs pendant la panne |
+| Performance (G3) | k6 p95 / p99 / erreurs ; ZAP 0 alerte haute ; Lighthouse ≥ 85/90 ; cache > 80 % | vert : p95 **348 ms**, p99 353 ms, 0 % d'erreur ; ZAP 0 haute (1 moyenne : en-tête CSP) ; Lighthouse 100/100 ; cache **100 %** (50/50) |
+| DNS | dig extérieur et intérieur, résolution < 100 ms, **bascule < 60 s** | vert (C05) ; panne totale de la prod : bascule DNS en **39 s**, retour en 20 s |
+| Supervision (G4) | 5xx provoquées → alarme et e-mail < 5 min ; une procédure par alarme | vert (T08) ; alarme 5xx et notification SNS en **166 s** ; réception de l'e-mail : à compléter |
 | Reprise (G5) | **RTO** de dev : à compléter ; **RPO** : 0 pour la configuration (tout est dans Git) | à compléter |
-| DORA (23.11) | 8 mises en production en 1 jour, délai médian 22 min, **taux d'échec 46,7 %**, MTTR 1 h | à mettre à jour |
+| DORA (25.11) | 17 mises en production en 3 jours, délai médian 29 min, **taux d'échec 39,3 %** (25.11 : 2 sur 10), MTTR 1 h 08 | 8 dernières exécutions vertes |
 
 ## 3. Écarts par rapport à l'énoncé
 
@@ -55,7 +55,7 @@ VPC prod 10.0/16 et dev 10.1/16 (2 zones) : privé → Network Firewall (liste b
 | Journaux d'accès de l'ALB | journaux du WAF (chaque requête vers l'ALB passe par lui) | idem |
 | Passerelles client 203.0.113.10 et 198.51.100.20 | deux sites simulés (VPC et routeurs strongSwan + FRR) | adresses de documentation (RFC 5737), aucun tunnel possible (0013) |
 | Liaison Direct Connect | passerelle et association déployées ; liaison et VIF en conception | aucun lien physique (0015) |
-| GuardDuty, Security Hub et Config activés, score ≥ 90 % | lecture de leur état et score de nos ressources seules | services du compte partagé, réservés à son propriétaire (0017) |
+| GuardDuty, Security Hub et Config activés, score ≥ 90 % | état lu (inactifs) ; score de nos ressources par Checkov : **91,7 %** en comptant les 18 exemptions comme des échecs, 40 justifications sur 40 | services du compte partagé, réservés à son propriétaire (0017) |
 | X-Ray | non retenu | aucun code applicatif à instrumenter (0017) |
 
 ## 4. Incidents et actions correctives
@@ -70,7 +70,13 @@ Le 23.11, 7 exécutions sur 15 ont échoué. Les 7 ont été récupérées par u
 
   **Action :** contrôle automatique des droits en PR (ADR 0012). Il compare les permissions publiées par le registre CloudFormation pour chaque ressource, et chaque appel de la CLI des tests, aux deux rôles. Rejoué sur l'historique, il aurait arrêté deux de ces échecs ; les deux autres sont maintenant dans ses tables. La version de cfn-lint est figée pour que ce contrôle soit reproductible.
 - **3 échecs venaient de tests** qui ne prévoyaient pas une évolution d'un sprint suivant (exception du peering) ou qui lisaient mal la CLI (`--query` appliqué page par page). **Action :** exceptions documentées et vérifiées une à une ; résultats lus en JSON.
-- **Résultat attendu le 24.11 :** à compléter (taux d'échec des sprints 07 à 13).
+- **Résultat :** aucun échec des 24 et 25.11 ne vient d'un droit manquant. Les 4 échecs de ces deux jours viennent de l'environnement (runtime Lambda sans `cfnresponse`, limite de 32 vCPU du compte partagé, groupe de journaux recréé par Lambda) et d'une lecture de test. Le 25.11 : 2 échecs sur 10 (#45 et #48, le matin), puis 8 exécutions vertes.
+- **Les preuves mesurées ont trouvé trois défauts** que les tests de configuration ne voyaient pas :
+  - l'alarme VPN utilisait `Maximum`, qui ne réagit qu'à la perte des deux tunnels (corrigé : `Minimum`, alarme en 118 s) ;
+  - le verdict de la panne d'une cible appliquait le SLO de charge nominale (corrigé ; contrôles de santé passés à 5 s : retrait en 14 s au lieu de 23 s) ;
+  - le score Security Hub n'était pas mesurable dans le compte partagé (mesure de remplacement par Checkov).
+
+  **Action :** les deux correctifs d'infrastructure ajoutent un test de configuration (C03.7, T07.13), pour que le défaut ne revienne pas.
 
 ## 5. Risques acceptés
 
