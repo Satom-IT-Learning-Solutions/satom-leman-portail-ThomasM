@@ -38,3 +38,7 @@ sudo journalctl -u strongswan --since -15min | tail -50
 ## 5. Clore
 
 L'alarme repasse OK d'elle-même (action OK vers le même sujet SNS). Noter dans le journal : heure de l'alarme, cause, heure du retour à 2/2.
+
+## Redémarrage d'un routeur
+
+Le script de démarrage est rejoué à chaque démarrage (cloud-init `scripts-user, always`) : interfaces de tunnel, strongSwan et FRR sont reconfigurés. Compter 2 à 5 minutes avant le retour à 2 tunnels sur 2. Journal : `/var/log/routeur-satom.log`.
