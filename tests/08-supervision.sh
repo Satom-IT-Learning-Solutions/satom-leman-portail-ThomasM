@@ -17,5 +17,10 @@ verifie T08.5 "Sujet d'alertes chiffré par la clé KMS de l'environnement" "Tru
 # abonnement e-mail : présent si le secret ALERTE_EMAIL est défini ; à confirmer une fois par le lien reçu
 aws sns list-subscriptions-by-topic --topic-arn "$SUJET" --output json \
   | jq -r '"abonnements e-mail : \([.Subscriptions[] | select(.Protocol == "email")] | length), dont en attente de confirmation : \([.Subscriptions[] | select(.SubscriptionArn == "PendingConfirmation")] | length)"' > "$RAISON_FICHIER"
-verifie T08.6 "Abonnement e-mail au sujet d'alertes" "≥ 1" \
-  "$([ "$(aws sns list-subscriptions-by-topic --topic-arn "$SUJET" --output json | jq '[.Subscriptions[] | select(.Protocol == "email")] | length')" -ge 1 ] && echo '≥ 1' || echo 0)"
+# un abonnement « PendingConfirmation » ne reçoit rien (25.11 : alertes de prod de 15:10 à 15:30 publiées, aucune remise).
+# Exigé en prod ; en dev, l'abonnement est recréé à chaque reprise (rto-dev) et reste en attente jusqu'au clic.
+if [ "$ENV" = prod ]; then FILTRE='.SubscriptionArn != "PendingConfirmation"'; LIB="Abonnement e-mail CONFIRMÉ au sujet d'alertes"
+else FILTRE='true'; LIB="Abonnement e-mail au sujet d'alertes (confirmation exigée en prod seulement)"; fi
+verifie T08.6 "$LIB" "≥ 1" \
+  "$([ "$(aws sns list-subscriptions-by-topic --topic-arn "$SUJET" --output json \
+        | jq "[.Subscriptions[] | select(.Protocol == \"email\" and ($FILTRE))] | length")" -ge 1 ] && echo '≥ 1' || echo 0)"

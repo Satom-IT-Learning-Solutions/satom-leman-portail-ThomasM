@@ -69,13 +69,14 @@ Une entrée par sprint. Indicateurs DORA calculés par `scripts/dora.py` sur l'h
 | #63 (PR #29) | vert | contrôles de santé à 5 s ; verdict de `panne-cible` aligné sur l'énoncé |
 | #65 (PR #30) | vert | alarme VPN sur `Minimum` |
 
-**Les preuves ont trouvé trois défauts que les tests de configuration ne voyaient pas :**
+**Les preuves ont trouvé quatre défauts que les tests de configuration ne voyaient pas :**
 
 | Preuve | Constat | Correctif |
 |---|---|---|
 | `conformite` #1 | GuardDuty, Config et Security Hub inactifs : score non mesurable | #28 : score Checkov de nos ressources, exemptions comptées comme des échecs (91,7 %) |
 | `panne-cible` #6 | verdict sur le mauvais SLO (0,5 % = charge nominale) ; retrait de la cible en 23 s, 18 erreurs | #29 : verdict sur la bascule < 60 s ; contrôles à 5 s → retrait en 14 s, 11 erreurs (#9) |
 | `coupure-vpn` #8 | alarme TunnelState jamais déclenchée : `Maximum` reste à 1 tant qu'un tunnel tient | #30 : `Minimum` ; alarme en 118 s (#10) ; C03.7 vérifie la statistique |
+| `panne-prod` #11 | alarme en 157 s, mais aucun e-mail : l'abonnement de prod était en attente de confirmation, et T08.6 l'acceptait | #35 : T08.6 exige un abonnement confirmé en prod ; le scénario vérifie la remise par SNS et part d'une alarme à OK |
 
 Résultats détaillés : `docs/mesures/`.
 
@@ -100,4 +101,4 @@ Les exécutions #50 à #65 sont vertes ; #67 a échoué sur une collision entre 
 
 **Tri SonarQube (run #71) :** les 21 vulnérabilités sont toutes rattachées à un choix documenté ou à une limite d'IAM (`docs/mesures/sonarqube.md`). Une seule est un risque réel : `route53:*` et `cloudfront:*` sans restriction sur le rôle d'exécution, dans un compte partagé ; risque ajouté au rapport, correction prévue dans le socle. Le code smell de `dora.py` est corrigé.
 
-*À compléter : heure de réception de l'e-mail de `panne-prod`.*
+*À faire : relancer `panne-prod` pour mesurer la réception de l'e-mail.*
