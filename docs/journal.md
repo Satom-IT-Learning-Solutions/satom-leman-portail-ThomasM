@@ -90,4 +90,10 @@ Résultats détaillés : `docs/mesures/`.
 
 Les 8 dernières exécutions sur `main` (#50 à #65) sont vertes. Le contrôle des droits IAM (ADR 0012) a supprimé la principale cause d'échec du 23.11 : aucun échec du 24 et du 25.11 ne vient d'un droit manquant à un rôle de la pipeline. Les échecs restants viennent de l'environnement (limite de vCPU du compte partagé, runtime Lambda) et d'une lecture de test.
 
-*À compléter : RTO de dev (`rto-dev`, run #12), heure de réception de l'e-mail de `panne-prod`, résultats SonarQube.*
+**Reprise de dev (`rto-dev`, run #12) :** destruction en 30 min 52 s, **RTO de 23 min 54 s** jusqu'aux stacks dev déployées, 29 min 19 s jusqu'aux tests verts ; RPO de la configuration : 0. Détail : `docs/mesures/rto-dev.md`.
+
+| Exécution | Résultat | Cause, correctif |
+|---|---|---|
+| #67 (PR #31, documentation) | échec | fusion pendant que `rto-dev` reconstruisait les stacks communes : deux change sets concurrents sur `satom-commun-dns-TM`, celui du pipeline supprimé (`ChangeSetNotFound`) → relance du job, puis groupe de concurrence `aws-TM` commun au pipeline sur `main`, à `preuves` et à `detruire`, avec file d'attente (`queue: max`) |
+
+*À compléter : heure de réception de l'e-mail de `panne-prod`, résultats SonarQube.*
