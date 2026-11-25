@@ -310,5 +310,13 @@ Outputs:
     Value: !GetAtt App01.PrivateIp
     Export:
       Name: !Sub ${AWS::StackName}-App01IpPrivee
+  Web01IpPrivee:
+    Value: !GetAtt Web01.PrivateIp
+    Export:
+      Name: !Sub ${AWS::StackName}-Web01IpPrivee
+  Web02IpPrivee:
+    Value: !GetAtt Web02.PrivateIp
+    Export:
+      Name: !Sub ${AWS::StackName}-Web02IpPrivee
   RoleInstances:
     Value: !Ref RoleInstances

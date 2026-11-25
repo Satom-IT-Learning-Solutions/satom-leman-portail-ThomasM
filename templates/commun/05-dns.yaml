@@ -1,0 +1,174 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  SatomCloudNetwork - sprint 10 : zone publique (portail en bascule prod -> dev sur controle de sante rapide) et zone
+  privee prod.leman.internal associee au VPC de production.
+
+Metadata:
+  Version: "1.0"
+  Sprint: "10"
+  # ADR 0016. Le domaine n'est pas delegue (.example, RFC 2606) : la zone se lit en interrogeant directement ses serveurs
+  # de noms (dig @ns-...). Pas de DNSSEC : la cle de signature (KSK) doit etre une cle KMS de us-east-1 (exclu, ADR 0002).
+  # L'enregistrement TXT etat.portail suit la meme bascule que le portail : il dit quelle origine repond (prod ou secours).
+
+Parameters:
+  ZonePublique:
+    Type: String
+    Default: leman-finance.example
+  ZonePrivee:
+    Type: String
+    Default: prod.leman.internal
+
+Resources:
+  ZonePubliqueLeman:
+    Type: AWS::Route53::HostedZone
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV2_AWS_38
+            comment: DNSSEC impossible sans cle KMS en us-east-1 (ADR 0002, ADR 0016)
+          - id: CKV2_AWS_39
+            comment: Journal des requetes DNS publiques en us-east-1 uniquement (ADR 0016)
+    Properties:
+      Name: !Ref ZonePublique
+      HostedZoneConfig:
+        Comment: Zone publique du portail des conseillers (TM)
+      HostedZoneTags:
+        - Key: Name
+          Value: zone-publique-leman-TM
+        - Key: Equipe
+          Value: TM
+
+  # Controle de sante rapide (10 s, 2 echecs) sur l'origine de production, au travers de CloudFront
+  SanteProd:
+    Type: AWS::Route53::HealthCheck
+    Properties:
+      HealthCheckConfig:
+        Type: HTTPS
+        FullyQualifiedDomainName: !ImportValue satom-prod-portail-TM-CloudFrontDomaine
+        ResourcePath: /sante
+        Port: 443
+        EnableSNI: true
+        RequestInterval: 10
+        FailureThreshold: 2
+      HealthCheckTags:
+        - Key: Name
+          Value: sante-portail-prod-TM
+        - Key: Equipe
+          Value: TM
+
+  PortailPrincipal:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref ZonePubliqueLeman
+      Name: !Sub portail.${ZonePublique}
+      Type: A
+      SetIdentifier: prod
+      Failover: PRIMARY
+      HealthCheckId: !Ref SanteProd
+      AliasTarget:
+        DNSName: !ImportValue satom-prod-portail-TM-CloudFrontDomaine
+        HostedZoneId: Z2FDTNDATAQYW2          # zone fixe des alias CloudFront
+        EvaluateTargetHealth: false
+  PortailSecours:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref ZonePubliqueLeman
+      Name: !Sub portail.${ZonePublique}
+      Type: A
+      SetIdentifier: secours-dev
+      Failover: SECONDARY
+      AliasTarget:
+        DNSName: !ImportValue satom-dev-portail-TM-CloudFrontDomaine
+        HostedZoneId: Z2FDTNDATAQYW2
+        EvaluateTargetHealth: false
+
+  EtatPrincipal:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref ZonePubliqueLeman
+      Name: !Sub etat.portail.${ZonePublique}
+      Type: TXT
+      TTL: "10"
+      SetIdentifier: prod
+      Failover: PRIMARY
+      HealthCheckId: !Ref SanteProd
+      ResourceRecords: ['"prod"']
+  EtatSecours:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref ZonePubliqueLeman
+      Name: !Sub etat.portail.${ZonePublique}
+      Type: TXT
+      TTL: "10"
+      SetIdentifier: secours-dev
+      Failover: SECONDARY
+      ResourceRecords: ['"secours-dev"']
+
+  # ====================== Zone privee de production ======================
+  ZonePriveeProd:
+    Type: AWS::Route53::HostedZone
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV2_AWS_38
+            comment: DNSSEC ne s'applique pas aux zones privees
+          - id: CKV2_AWS_39
+            comment: Requetes du resolveur VPC visibles par les journaux de flux du VPC ; journal Resolver non retenu (cout)
+    Properties:
+      Name: !Ref ZonePrivee
+      HostedZoneConfig:
+        Comment: Noms internes de la production (TM)
+      VPCs:
+        - VPCId: !ImportValue satom-prod-vpc-TM-VpcId
+          VPCRegion: !Ref AWS::Region
+      HostedZoneTags:
+        - Key: Name
+          Value: zone-privee-prod-TM
+        - Key: Equipe
+          Value: TM
+  NomApp:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref ZonePriveeProd
+      Name: !Sub app.${ZonePrivee}
+      Type: A
+      TTL: "60"
+      ResourceRecords: [!ImportValue satom-prod-calcul-TM-App01IpPrivee]
+  NomWeb01:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref ZonePriveeProd
+      Name: !Sub web-01.${ZonePrivee}
+      Type: A
+      TTL: "60"
+      ResourceRecords: [!ImportValue satom-prod-calcul-TM-Web01IpPrivee]
+  NomWeb02:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref ZonePriveeProd
+      Name: !Sub web-02.${ZonePrivee}
+      Type: A
+      TTL: "60"
+      ResourceRecords: [!ImportValue satom-prod-calcul-TM-Web02IpPrivee]
+  NomAlb:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref ZonePriveeProd
+      Name: !Sub alb.${ZonePrivee}
+      Type: CNAME
+      TTL: "60"
+      ResourceRecords: [!ImportValue satom-prod-portail-TM-AlbDns]
+
+Outputs:
+  ZonePubliqueId:
+    Value: !Ref ZonePubliqueLeman
+    Export:
+      Name: !Sub ${AWS::StackName}-ZonePubliqueId
+  ZonePriveeId:
+    Value: !Ref ZonePriveeProd
+    Export:
+      Name: !Sub ${AWS::StackName}-ZonePriveeId
+  SanteProd:
+    Value: !Ref SanteProd
+    Export:
+      Name: !Sub ${AWS::StackName}-SanteProd
