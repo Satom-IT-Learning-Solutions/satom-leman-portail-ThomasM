@@ -5,7 +5,7 @@ ALB=$(sortie portail AlbArn); DNS=$(sortie portail AlbDns); CF=$(sortie portail 
 verifie T07.1 "ALB actif, public, sur les 2 sous-réseaux publics, en-têtes invalides rejetés" "active internet-facing 2 true" \
   "$(aws elbv2 describe-load-balancers --load-balancer-arns "$ALB" --query 'LoadBalancers[0].[State.Code, Scheme, length(AvailabilityZones)]' --output text | tr '\t' ' ') $(aws elbv2 describe-load-balancer-attributes --load-balancer-arn "$ALB" --query "Attributes[?Key=='routing.http.drop_invalid_header_fields.enabled'].Value | [0]" --output text)"
 TG=$(sortie portail GroupeWebArn); SAIN=""
-for _ in $(seq 1 30); do   # contrôles de santé : 2 réussites à 10 s d'intervalle après l'enregistrement
+for _ in $(seq 1 30); do   # contrôles de santé : 2 réussites à 5 s d'intervalle après l'enregistrement
   SAIN=$(aws elbv2 describe-target-health --target-group-arn "$TG" --output json | jq -r '[.TargetHealthDescriptions[].TargetHealth.State] | sort | join(" ")')
   [ "$SAIN" = "healthy healthy" ] && break; sleep 10; done
 verifie T07.2 "web-01 et web-02 en bonne santé derrière l'ALB (/sante)" "healthy healthy" "$SAIN"
@@ -37,3 +37,7 @@ verifie T07.11 "Mesure : /api/* servi par app-01 au travers de CloudFront et de 
 HIT=0; for _ in $(seq 1 20); do curl -sI -m 10 "https://${CF}/static/style.css" | grep -qi '^x-cache: Hit from cloudfront' && HIT=$((HIT + 1)); done
 echo "x-cache Hit sur ${HIT}/20 requêtes ($((HIT * 5)) %)" > "$RAISON_FICHIER"
 verifie T07.12 "Mesure : taux de cache des ressources statiques ≥ 80 % (en-tête x-cache)" "≥ 80 %" "$([ $((HIT * 5)) -ge 80 ] && echo '≥ 80 %' || echo "$((HIT * 5)) %")"
+# contrôles de santé rapides (preuve panne-cible) : intervalle 5 s, délai 4 s, 2 échecs, sur les deux groupes cibles
+HC=$(aws elbv2 describe-target-groups --target-group-arns "$TG" "$(sortie portail GroupeAppArn)" --output json \
+  | jq -r '[.TargetGroups[] | "\(.TargetGroupName | split("-")[1]):\(.HealthCheckIntervalSeconds)/\(.HealthCheckTimeoutSeconds)/\(.UnhealthyThresholdCount)"] | sort | join(" ")')
+verifie T07.13 "Contrôles de santé rapides : 5 s, délai 4 s, cible retirée après 2 échecs (tg-web, tg-app)" "app:5/4/2 web:5/4/2" "$HC"

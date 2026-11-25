@@ -193,7 +193,9 @@ Resources:
       TargetType: instance
       VpcId: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-VpcId"}
       HealthCheckPath: /sante
-      HealthCheckIntervalSeconds: 10
+      # 5 s (minimum ALB) et 2 échecs : cible retirée en ~10-15 s après une panne franche (preuve panne-cible, ADR 0014)
+      HealthCheckIntervalSeconds: 5
+      HealthCheckTimeoutSeconds: 4
       HealthyThresholdCount: 2
       UnhealthyThresholdCount: 2
       Matcher:
@@ -219,7 +221,9 @@ Resources:
       TargetType: instance
       VpcId: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-VpcId"}
       HealthCheckPath: /api/sante
-      HealthCheckIntervalSeconds: 10
+      # 5 s (minimum ALB) et 2 échecs : cible retirée en ~10-15 s après une panne franche (preuve panne-cible, ADR 0014)
+      HealthCheckIntervalSeconds: 5
+      HealthCheckTimeoutSeconds: 4
       HealthyThresholdCount: 2
       UnhealthyThresholdCount: 2
       Matcher:
