@@ -17,6 +17,10 @@ ROLE_EXEC="arn:aws:iam::${COMPTE}:role/satom-cfn-exec-TM"
 REF=${GITHUB_SHA:-local}; REF=${REF:0:7}
 RESUME=${GITHUB_STEP_SUMMARY:-/dev/null}
 SUPP=${PARAMS_SUPP:-}; [ -n "$SUPP" ] || SUPP='{}'
+# liste de préfixes gérée de CloudFront (origine), dont l'ID dépend de la région : lue ici, jamais écrite en dur (sprint 09)
+PL_CF=$(aws ec2 describe-managed-prefix-lists --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing \
+          --query 'PrefixLists[0].PrefixListId' --output text 2>/dev/null || true)
+[[ $PL_CF == pl-* ]] && SUPP=$(jq -c --arg p "$PL_CF" '. + {ListePrefixesCloudFront: $p}' <<<"$SUPP")
 masque() { sed -E 's/[0-9]{12}/<compte>/g'; }
 
 for T in "${TEMPLATES[@]}"; do
@@ -27,11 +31,18 @@ for T in "${TEMPLATES[@]}"; do
   CLES=$(awk '/^Parameters:/{p=1;next} /^[A-Za-z]/{p=0} p && /^  [A-Za-z0-9]+:[[:space:]]*$/{gsub(/[ :]/,"");print}' "$T" | jq -Rnc '[inputs]')
   PARAMS=$(jq -c --argjson k "$CLES" --argjson s "$SUPP" '. + $s | to_entries | map(select(.key as $c | $k | index($c))) | map({ParameterKey:.key, ParameterValue:(.value|tostring)})' "parameters/${ENV}.json")
   ETAT=$(aws cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].StackStatus' --output text 2>/dev/null || echo ABSENTE)
+  # stack en cours (rollback, suppression, mise à jour) : on attend qu'elle se stabilise (30 min au plus) au lieu d'abandonner
+  for _ in $(seq 1 60); do
+    [[ $ETAT == *_IN_PROGRESS && $ETAT != REVIEW_IN_PROGRESS ]] || break
+    echo "${STACK} en ${ETAT} : attente de la fin de l'opération en cours"; sleep 30
+    ETAT=$(aws cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].StackStatus' --output text 2>/dev/null || echo ABSENTE)
+  done
   case "$ETAT" in
     ABSENTE|REVIEW_IN_PROGRESS) TYPE=CREATE ;;
     ROLLBACK_COMPLETE) echo "stack en ROLLBACK_COMPLETE : suppression avant recréation"; aws cloudformation delete-stack --stack-name "$STACK"
                        aws cloudformation wait stack-delete-complete --stack-name "$STACK"; TYPE=CREATE ;;
-    *_IN_PROGRESS) echo "stack occupée ($ETAT), abandon" >&2; exit 1 ;;
+    *_IN_PROGRESS) echo "stack toujours occupée après 30 min ($ETAT), abandon" >&2; exit 1 ;;
+    *_FAILED) echo "${STACK} en ${ETAT} : intervention manuelle, voir docs/runbooks/stack-bloquee.md" >&2; exit 1 ;;
     *) TYPE=UPDATE ;;
   esac
   CS="cs-$(date -u +%Y%m%d%H%M%S)-${REF}"

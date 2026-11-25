@@ -4,7 +4,7 @@ Description: >-
   SSM Session Manager (aucune cle SSH, aucun port d'administration), endpoints SSM prives.
 
 Metadata:
-  Version: "1.0"
+  Version: "1.1"
   Sprint: "04"
   # Deploye apres 04-parefeu : les donnees utilisateur installent nginx par le chemin prive -> pare-feu -> NAT.
 
@@ -151,11 +151,44 @@ Resources:
             for i in $(seq 1 30); do dnf -y -q install nginx && break; echo "depots injoignables (essai $i)"; sleep 20; done
             JETON=$(curl -s -X PUT -H "X-aws-ec2-metadata-token-ttl-seconds: 300" http://169.254.169.254/latest/api/token)
             NOM=$(curl -s -H "X-aws-ec2-metadata-token: $JETON" http://169.254.169.254/latest/meta-data/tags/instance/Name)
+            mkdir -p /usr/share/nginx/html/static
             cat > /usr/share/nginx/html/index.html <<FIN
             <!doctype html>
-            <html lang="fr"><head><meta charset="utf-8"><title>Portail des conseillers - Groupe Leman Finance</title></head>
-            <body><h1>Portail des conseillers</h1><p>Groupe Leman Finance SA - environnement ${Environnement}</p>
-            <p>Servi par : $NOM</p></body></html>
+            <html lang="fr">
+            <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <meta name="description" content="Portail des conseillers du Groupe Leman Finance">
+            <title>Portail des conseillers - Groupe Leman Finance</title>
+            <link rel="stylesheet" href="/static/style.css">
+            </head>
+            <body>
+            <header><img src="/static/logo.svg" alt="Groupe Leman Finance" width="48" height="48"><span>Groupe Leman Finance</span></header>
+            <main>
+            <h1>Portail des conseillers</h1>
+            <p>Environnement ${Environnement}. Servi par : $NOM</p>
+            <p><a href="/api/sante">Etat de l'API</a></p>
+            </main>
+            </body>
+            </html>
+            FIN
+            cat > /usr/share/nginx/html/static/style.css <<'FIN'
+            body{margin:0;font-family:system-ui,sans-serif;color:#1a1a1a;background:#fff;line-height:1.5}
+            header{display:flex;align-items:center;gap:12px;padding:12px 24px;background:#0b3d5c;color:#fff;font-weight:600}
+            main{max-width:720px;margin:0 auto;padding:24px}
+            a{color:#0b3d5c}
+            FIN
+            cat > /usr/share/nginx/html/static/logo.svg <<'FIN'
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Groupe Leman Finance">
+            <circle cx="24" cy="24" r="22" fill="#fff"/>
+            <path d="M8 30c6-6 10-6 16 0s10 6 16 0" stroke="#0b3d5c" stroke-width="4" fill="none"/>
+            </svg>
+            FIN
+            # ressources statiques : mises en cache 1 jour (CloudFront, comportement /static/*)
+            cat > /etc/nginx/default.d/statique.conf <<'FIN'
+            location /static/ {
+                add_header Cache-Control "public, max-age=86400" always;
+            }
             FIN
             echo ok > /usr/share/nginx/html/sante
             systemctl enable --now nginx
@@ -197,7 +230,9 @@ Resources:
             #!/bin/bash
             # API de demonstration sur 8080 (python3 de l'image, aucun paquet a installer)
             mkdir -p /opt/app
+            mkdir -p /opt/app/api
             echo '{"service":"app-leman","environnement":"${Environnement}","etat":"ok"}' > /opt/app/sante
+            cp /opt/app/sante /opt/app/api/sante
             cat > /etc/systemd/system/app-leman.service <<'FIN'
             [Unit]
             Description=API Leman (demonstration)

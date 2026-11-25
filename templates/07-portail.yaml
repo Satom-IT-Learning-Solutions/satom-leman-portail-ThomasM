@@ -1,0 +1,500 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  SatomCloudNetwork - sprints 09 et 11 : publication du portail. CloudFront (HTTPS, en-tetes de securite) -> ALB en HTTP
+  (ouvert a CloudFront seul, en-tete secret obligatoire) protege par un WAF regional -> web-01 et web-02.
+
+Metadata:
+  Version: "1.1"
+  Sprint: "09-11"
+  # ADR 0014. HTTPS termine par CloudFront (certificat *.cloudfront.net) : un certificat pour un nom propre exigerait
+  # ACM en us-east-1, exclu (ADR 0002). Entre CloudFront et l'ALB : HTTP, limite a la liste de prefixes geree de
+  # CloudFront et a un en-tete secret (Secrets Manager) ; sans lui, l'ALB repond 403.
+  # WAF regional sur l'ALB (le WAF de CloudFront serait en us-east-1) : regles gerees AWS et limite de debit par
+  # adresse cliente (X-Forwarded-For, car l'ALB ne voit que les adresses de CloudFront).
+
+Parameters:
+  Environnement:
+    Type: String
+    AllowedValues: [dev, prod]
+  ListePrefixesCloudFront:
+    Type: String
+    AllowedPattern: ^pl-[0-9a-f]+$
+    Description: com.amazonaws.global.cloudfront.origin-facing (fournie par scripts/deployer.sh)
+  RetentionJournaux:
+    Type: Number
+    Default: 365
+    AllowedValues: [365, 731]
+  LimiteDebit:
+    Type: Number
+    Default: 3000
+    MinValue: 100
+    Description: Requetes par adresse cliente sur 5 minutes avant blocage
+
+Resources:
+  # ====================== Secret d'origine (CloudFront -> ALB) ======================
+  SecretOrigine:
+    Type: AWS::SecretsManager::Secret
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_149
+            comment: Cle geree aws/secretsmanager ; valeur non personnelle (ADR 0014)
+          - id: CKV2_AWS_57
+            comment: Rotation par redeploiement (nouvelle valeur a chaque reconstruction quotidienne)
+    Properties:
+      Name: !Sub
+        - satom/cdn/${Environnement}-origine-TM-${Id}
+        - Id: !Select [2, !Split ["/", !Ref AWS::StackId]]
+      Description: En-tete X-Origin-Verify ajoute par CloudFront et exige par l'ALB
+      GenerateSecretString:
+        PasswordLength: 40
+        ExcludePunctuation: true
+
+  # ====================== Equilibreur de charge ======================
+  SgAlb:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub alb-${Environnement}-leman-TM
+      GroupDescription: ALB du portail - HTTP depuis CloudFront uniquement
+      VpcId: !ImportValue
+        Fn::Sub: satom-${Environnement}-vpc-TM-VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          SourcePrefixListId: !Ref ListePrefixesCloudFront
+          Description: Points de presence CloudFront (liste geree)
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: !ImportValue
+            Fn::Sub: satom-${Environnement}-vpc-TM-CidrVpc
+          Description: Serveurs web du VPC
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          CidrIp: !ImportValue
+            Fn::Sub: satom-${Environnement}-vpc-TM-CidrVpc
+          Description: API app-01 du VPC (regle /api/*)
+      Tags:
+        - Key: Name
+          Value: !Sub sg-alb-${Environnement}-TM
+
+  WebDepuisAlb80:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !ImportValue
+        Fn::Sub: satom-${Environnement}-securite-TM-SgWeb
+      IpProtocol: tcp
+      FromPort: 80
+      ToPort: 80
+      SourceSecurityGroupId: !Ref SgAlb
+      Description: Portail depuis l ALB (sprint 09)
+
+  AppDepuisAlb8080:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !ImportValue
+        Fn::Sub: satom-${Environnement}-securite-TM-SgApp
+      IpProtocol: tcp
+      FromPort: 8080
+      ToPort: 8080
+      SourceSecurityGroupId: !Ref SgAlb
+      Description: API depuis l ALB, regle /api/* (sprint 09)
+
+  # NACL : HTTP entrant depuis Internet (CloudFront) sur le public, vers les web prives, et retour
+  PubIn170HttpCloudFront:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !ImportValue {"Fn::Sub": "satom-${Environnement}-securite-TM-NaclPublique"}
+      RuleNumber: 170
+      Egress: false
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: 0.0.0.0/0
+      PortRange: {From: 80, To: 80}
+  PubOut160HttpPrive1a:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !ImportValue {"Fn::Sub": "satom-${Environnement}-securite-TM-NaclPublique"}
+      RuleNumber: 160
+      Egress: true
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrPrive1a"}
+      PortRange: {From: 80, To: 80}
+  PubOut161HttpPrive1b:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !ImportValue {"Fn::Sub": "satom-${Environnement}-securite-TM-NaclPublique"}
+      RuleNumber: 161
+      Egress: true
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrPrive1b"}
+      PortRange: {From: 80, To: 80}
+  PrvIn180HttpPublic1a:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !ImportValue {"Fn::Sub": "satom-${Environnement}-securite-TM-NaclPrivee"}
+      RuleNumber: 180
+      Egress: false
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrPublic1a"}
+      PortRange: {From: 80, To: 80}
+  PrvIn181HttpPublic1b:
+    Type: AWS::EC2::NetworkAclEntry
+    Properties:
+      NetworkAclId: !ImportValue {"Fn::Sub": "satom-${Environnement}-securite-TM-NaclPrivee"}
+      RuleNumber: 181
+      Egress: false
+      Protocol: 6
+      RuleAction: allow
+      CidrBlock: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CidrPublic1b"}
+      PortRange: {From: 80, To: 80}
+
+  Alb:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_91
+            comment: Journaux d'acces vers S3 non retenus (aucun compartiment dans le perimetre) ; WAF et CloudFront journalisent (ADR 0014)
+          - id: CKV_AWS_150
+            comment: Protection contre la suppression desactivee - reconstruction quotidienne (mesure du RTO)
+    Properties:
+      Name: !Sub alb-${Environnement}-leman-TM
+      Type: application
+      Scheme: internet-facing
+      IpAddressType: ipv4
+      SecurityGroups: [!Ref SgAlb]
+      Subnets:
+        - !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-SubPublic1a"}
+        - !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-SubPublic1b"}
+      LoadBalancerAttributes:
+        - Key: routing.http.drop_invalid_header_fields.enabled
+          Value: "true"
+        - Key: routing.http.desync_mitigation_mode
+          Value: strictest
+        - Key: deletion_protection.enabled
+          Value: "false"
+      Tags:
+        - Key: Name
+          Value: !Sub alb-${Environnement}-leman-TM
+
+  GroupeWeb:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub tg-web-${Environnement}-TM
+      Protocol: HTTP
+      Port: 80
+      TargetType: instance
+      VpcId: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-VpcId"}
+      HealthCheckPath: /sante
+      HealthCheckIntervalSeconds: 10
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 2
+      Matcher:
+        HttpCode: "200"
+      TargetGroupAttributes:
+        - Key: deregistration_delay.timeout_seconds
+          Value: "30"
+      Targets:
+        - Id: !ImportValue {"Fn::Sub": "satom-${Environnement}-calcul-TM-Web01"}
+          Port: 80
+        - Id: !ImportValue {"Fn::Sub": "satom-${Environnement}-calcul-TM-Web02"}
+          Port: 80
+      Tags:
+        - Key: Name
+          Value: !Sub tg-web-${Environnement}-TM
+
+  GroupeApp:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub tg-app-${Environnement}-TM
+      Protocol: HTTP
+      Port: 8080
+      TargetType: instance
+      VpcId: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-VpcId"}
+      HealthCheckPath: /api/sante
+      HealthCheckIntervalSeconds: 10
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 2
+      Matcher:
+        HttpCode: "200"
+      TargetGroupAttributes:
+        - Key: deregistration_delay.timeout_seconds
+          Value: "30"
+      Targets:
+        - Id: !ImportValue {"Fn::Sub": "satom-${Environnement}-calcul-TM-App01"}
+          Port: 8080
+      Tags:
+        - Key: Name
+          Value: !Sub tg-app-${Environnement}-TM
+
+  # Sans l'en-tete secret de CloudFront : 403 (contournement de CloudFront et du WAF interdit)
+  EcouteHttp:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_2
+            comment: HTTP entre CloudFront et l'ALB, HTTPS cote client par CloudFront (choix du 23.11, ADR 0014)
+          - id: CKV_AWS_103
+            comment: idem - pas de TLS sur cet ecouteur
+          - id: CKV2_AWS_20
+            comment: Redirection HTTPS faite par CloudFront (redirect-to-https)
+    Properties:
+      LoadBalancerArn: !Ref Alb
+      Protocol: HTTP
+      Port: 80
+      DefaultActions:
+        - Type: fixed-response
+          FixedResponseConfig:
+            StatusCode: "403"
+            ContentType: text/plain
+            MessageBody: Acces direct refuse - passer par le portail
+  RegleApi:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref EcouteHttp
+      Priority: 10
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: [/api/*]
+        - Field: http-header
+          HttpHeaderConfig:
+            HttpHeaderName: X-Origin-Verify
+            Values:
+              - !Sub "{{resolve:secretsmanager:${SecretOrigine}:SecretString}}"
+      Actions:
+        - Type: forward
+          TargetGroupArn: !Ref GroupeApp
+  RegleCloudFront:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref EcouteHttp
+      Priority: 20
+      Conditions:
+        - Field: http-header
+          HttpHeaderConfig:
+            HttpHeaderName: X-Origin-Verify
+            Values:
+              - !Sub "{{resolve:secretsmanager:${SecretOrigine}:SecretString}}"
+      Actions:
+        - Type: forward
+          TargetGroupArn: !Ref GroupeWeb
+
+  # ====================== WAF regional (sprint 11) ======================
+  Waf:
+    Type: AWS::WAFv2::WebACL
+    Properties:
+      Name: !Sub waf-portail-${Environnement}-TM
+      Scope: REGIONAL
+      Description: Protection du portail des conseillers
+      DefaultAction:
+        Allow: {}
+      VisibilityConfig:
+        SampledRequestsEnabled: true
+        CloudWatchMetricsEnabled: true
+        MetricName: !Sub waf-portail-${Environnement}-TM
+      Rules:
+        - Name: limite-debit-par-client
+          Priority: 0
+          Action:
+            Block: {}
+          Statement:
+            RateBasedStatement:
+              Limit: !Ref LimiteDebit
+              AggregateKeyType: FORWARDED_IP
+              ForwardedIPConfig:
+                HeaderName: X-Forwarded-For
+                FallbackBehavior: MATCH
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: limite-debit
+        - Name: aws-regles-communes
+          Priority: 1
+          OverrideAction:
+            None: {}
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesCommonRuleSet
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: regles-communes
+        - Name: aws-entrees-malveillantes
+          Priority: 2
+          OverrideAction:
+            None: {}
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesKnownBadInputsRuleSet
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: entrees-malveillantes
+        - Name: aws-injection-sql
+          Priority: 3
+          OverrideAction:
+            None: {}
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesSQLiRuleSet
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: injection-sql
+      Tags:
+        - Key: Name
+          Value: !Sub waf-portail-${Environnement}-TM
+
+  AssociationWaf:
+    Type: AWS::WAFv2::WebACLAssociation
+    Properties:
+      ResourceArn: !Ref Alb
+      WebACLArn: !GetAtt Waf.Arn
+
+  JournauxWaf:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub aws-waf-logs-satom-${Environnement}-portail-TM
+      RetentionInDays: !Ref RetentionJournaux
+      KmsKeyId: !ImportValue {"Fn::Sub": "satom-${Environnement}-vpc-TM-CleJournauxArn"}
+      Tags:
+        - Key: Name
+          Value: !Sub lg-waf-${Environnement}-TM
+  JournalisationWaf:
+    Type: AWS::WAFv2::LoggingConfiguration
+    Properties:
+      ResourceArn: !GetAtt Waf.Arn
+      # ARN sans le suffixe « :* » de GetAtt (exige par WAF)
+      LogDestinationConfigs:
+        - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${JournauxWaf}
+      RedactedFields:
+        - SingleHeader:
+            Name: x-origin-verify
+
+  # ====================== CloudFront (sprint 11) ======================
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_68
+            comment: Le WAF d'une distribution doit etre en us-east-1 (exclu, ADR 0002) ; WAF regional sur l'ALB, seul chemin vers l'origine
+          - id: CKV_AWS_86
+            comment: Journaux d'acces vers S3 non retenus ; requetes journalisees par le WAF
+          - id: CKV_AWS_174
+            comment: Certificat par defaut *.cloudfront.net (TLSv1 minimal impose par AWS pour ce certificat) ; un nom propre exigerait ACM en us-east-1
+          - id: CKV_AWS_310
+            comment: Une seule origine par environnement ; la bascule entre environnements est faite par Route 53 (sprint 10)
+          - id: CKV_AWS_305
+            comment: Pas d'objet racine statique - toutes les requetes vont a l'ALB
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub Portail des conseillers Leman - ${Environnement} (TM)
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: alb
+            DomainName: !GetAtt Alb.DNSName
+            CustomOriginConfig:
+              OriginProtocolPolicy: http-only
+              HTTPPort: 80
+              OriginReadTimeout: 30
+              OriginKeepaliveTimeout: 5
+            OriginCustomHeaders:
+              - HeaderName: X-Origin-Verify
+                HeaderValue: !Sub "{{resolve:secretsmanager:${SecretOrigine}:SecretString}}"
+        DefaultCacheBehavior:
+          TargetOriginId: alb
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad            # gere : CachingDisabled (portail dynamique)
+          OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac    # gere : AllViewerExceptHostHeader
+          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03  # gere : SecurityHeadersPolicy (HSTS, etc.)
+        CacheBehaviors:
+          - PathPattern: /static/*
+            TargetOriginId: alb
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6          # gere : CachingOptimized
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+          - PathPattern: /api/*
+            TargetOriginId: alb
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+      Tags:
+        - Key: Name
+          Value: !Sub cf-portail-${Environnement}-TM
+
+  MetriquesCloudFront:
+    Type: AWS::CloudFront::MonitoringSubscription
+    Properties:
+      DistributionId: !Ref Distribution
+      MonitoringSubscription:
+        RealtimeMetricsSubscriptionConfig:
+          RealtimeMetricsSubscriptionStatus: Enabled
+
+Outputs:
+  AlbDns:
+    Value: !GetAtt Alb.DNSName
+    Export:
+      Name: !Sub ${AWS::StackName}-AlbDns
+  AlbArn:
+    Value: !Ref Alb
+    Export:
+      Name: !Sub ${AWS::StackName}-AlbArn
+  AlbFullName:
+    Description: Dimension LoadBalancer des metriques CloudWatch
+    Value: !GetAtt Alb.LoadBalancerFullName
+    Export:
+      Name: !Sub ${AWS::StackName}-AlbFullName
+  GroupeWebFullName:
+    Value: !GetAtt GroupeWeb.TargetGroupFullName
+    Export:
+      Name: !Sub ${AWS::StackName}-GroupeWebFullName
+  GroupeAppArn:
+    Value: !Ref GroupeApp
+    Export:
+      Name: !Sub ${AWS::StackName}-GroupeAppArn
+  GroupeWebArn:
+    Value: !Ref GroupeWeb
+    Export:
+      Name: !Sub ${AWS::StackName}-GroupeWebArn
+  CloudFrontDomaine:
+    Value: !GetAtt Distribution.DomainName
+    Export:
+      Name: !Sub ${AWS::StackName}-CloudFrontDomaine
+  CloudFrontId:
+    Value: !Ref Distribution
+    Export:
+      Name: !Sub ${AWS::StackName}-CloudFrontId
+  WafNom:
+    Value: !Sub waf-portail-${Environnement}-TM
+    Export:
+      Name: !Sub ${AWS::StackName}-WafNom

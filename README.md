@@ -15,7 +15,8 @@ Portail de **Groupe Léman Finance SA** reconstruit en *infrastructure as code* 
 | 05 | Peering dev → prod, routes vers le seul VPC pair, dev-01 limité à app-01:8080, contrôle des chevauchements de plages | `templates/commun/01-peering.yaml`, `scripts/verifier-cidr.sh` | `tests/commun/01-peering.sh` |
 | 06 | Transit Gateway tgw-leman (ASN 64512), une table par environnement sans propagation croisée, comparaison k6 avec le peering | `templates/commun/02-tgw.yaml` | `tests/commun/02-tgw.sh` |
 | 07 | VPN site à site : siège et agence (2 tunnels IKEv2 chacun, BGP sur le TGW), clés dans Secrets Manager, alarmes TunnelState | `templates/commun/03-vpn.yaml`, `templates/06-alertes.yaml` | `tests/commun/03-vpn.sh` |
-| 08 à 13 | Direct Connect, ALB, Route 53, CloudFront, supervision, automatisation | à venir | — |
+| 09, 11 | Portail : CloudFront (HTTPS) → WAF régional → ALB HTTP (CloudFront seul, en-tête secret) → web-01/web-02 | `templates/07-portail.yaml` | `tests/07-portail.sh` |
+| 08, 10, 12, 13 | Direct Connect, Route 53, supervision, reprise | à venir | — |
 
 ## Plan d'adressage
 
