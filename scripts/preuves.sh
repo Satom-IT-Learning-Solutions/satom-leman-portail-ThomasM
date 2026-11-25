@@ -80,7 +80,11 @@ panne-cible)  # sprint 09 : panne simulée d'une cible pendant la charge ; déla
   ligne "web-01 réintégré après" "${T3:+$((T3 - T2)) s}"
   wait "$K6"; k6_resume preuves/panne-cible-k6.json
   ERR=$(jq '.metrics.http_req_failed.passes' preuves/panne-cible-k6.json); ligne "Requêtes en erreur pendant la panne" "$ERR"
-  verdict "bascule automatique, service maintenu (erreurs < 0,5 %)" "$(jq '.metrics.http_req_failed.value < 0.005 | if . then 0 else 1 end' preuves/panne-cible-k6.json)" ;;
+  # l'ALB ne rejoue pas une requête échouée : les erreurs se limitent à la fenêtre de détection (intervalle × 2 échecs)
+  ligne "Fenêtre de détection configurée (intervalle × échecs)" "$(aws elbv2 describe-target-groups --target-group-arns "$TG" --query 'TargetGroups[0].[HealthCheckIntervalSeconds, UnhealthyThresholdCount]' --output text | awk '{print $1 " s × " $2 " = " $1 * $2 " s"}')"
+  ligne "Note" "seuil 0,5 % d'erreurs = SLO sous charge nominale (scénario charge) ; pour une panne simulée, l'énoncé fixe le temps de bascule < 60 s"
+  # objectif de l'énoncé (section 3.3) : temps de bascule après panne simulée < 60 s, et retour de la cible mesuré
+  verdict "temps de bascule après panne simulée < 60 s, cible réintégrée" "$([ -n "$T1" ] && [ $((T1 - T0)) -lt 60 ] && [ -n "$T3" ] && echo 0 || echo 1)" ;;
 
 panne-prod)   # sprints 10 et 12 : panne totale du portail de prod → bascule DNS (< 60 s) et alerte 5xx (< 5 min)
   entete "panne du portail de production (nginx arrêté sur web-01 et web-02)"

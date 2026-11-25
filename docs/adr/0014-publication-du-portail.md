@@ -18,7 +18,7 @@
     - les règles gérées Common, KnownBadInputs (Log4j) et SQLi.
 
     Ses journaux vont dans CloudWatch Logs (chiffrés, 365 jours), avec l'en-tête secret masqué.
-  - **Serveurs** : `web-01` et `web-02`, dans des sous-réseaux privés, dans deux zones. Contrôle de santé `/sante` toutes les 10 s.
+  - **Serveurs** : `web-01` et `web-02`, dans des sous-réseaux privés, dans deux zones. Contrôle de santé `/sante` toutes les 5 s (délai 4 s), cible retirée après 2 échecs. *Révision du 25.11 :* l'intervalle était de 10 s. La preuve `panne-cible` (preuves #6) a mesuré un retrait de web-01 en 23 s, avec 18 requêtes en erreur (1,55 %), car l'ALB ne rejoue pas une requête échouée. L'intervalle minimal de l'ALB réduit cette fenêtre ; la nouvelle mesure est dans `docs/mesures/`.
 - **Conséquences** :
   - **Trafic en clair :** entre CloudFront et l'ALB, le trafic circule en HTTP sur le réseau d'AWS. C'est le risque accepté de ce choix. En production réelle, avec un domaine du client : certificat ACM régional sur l'ALB et HTTPS de bout en bout.
   - **Rotation du secret :** il change à chaque reconstruction de la stack.
