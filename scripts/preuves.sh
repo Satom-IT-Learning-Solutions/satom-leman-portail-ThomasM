@@ -149,8 +149,26 @@ conformite)   # sprint 12 / G4 : services de conformité du compte (lecture seul
     jq -r '[.Findings[] | select(.Compliance.Status == "FAILED") | .Compliance.SecurityControlId // .GeneratorId] | group_by(.) | map("| contrôle en échec | \(.[0]) (\(length)) |") | .[]' preuves/securityhub.json >> "$SORTIE"
     verdict "score ≥ 90 %" "$([ "$S" -ge 90 ] && echo 0 || echo 1)"
   else
-    ligne "Security Hub" "non activé dans le compte partagé (activation réservée au propriétaire du compte, ADR 0017)"
-    verdict "score ≥ 90 % (mesure impossible sans Security Hub)" 1
+    ligne "Security Hub" "non activé dans le compte partagé (activation réservée au propriétaire du compte, ADR 0017) : score du compte non mesurable"
+    # mesure de remplacement (ADR 0017) : conformité de nos ressources, mesurée sur les templates déployés par Checkov
+    checkov -d templates --framework cloudformation --skip-download -o json > preuves/checkov.json 2>/dev/null
+    jq 'if type == "array" then .[0] else . end' preuves/checkov.json > preuves/checkov-cfn.json
+    P=$(jq '.summary.passed' preuves/checkov-cfn.json); F=$(jq '.summary.failed' preuves/checkov-cfn.json); X=$(jq '.summary.skipped' preuves/checkov-cfn.json)
+    if [ "$P" = null ] || [ $((P + F)) -eq 0 ]; then
+      ligne "Checkov (mesure de remplacement)" "échec de l'analyse, voir preuves/checkov.json"
+      verdict "score ≥ 90 % (aucune mesure obtenue)" 1
+    else
+      S=$(( P * 100 / (P + F) )); SX=$(( P * 1000 / (P + F + X) ))
+      DECL=$(grep -rh "^ *- id: CKV" templates | wc -l); COMM=$(grep -rh -A1 "^ *- id: CKV" templates | grep -c "comment:")
+      ligne "Checkov $(jq -r '.summary.checkov_version' preuves/checkov-cfn.json) sur templates/ (commit déployé) : réussis / échoués / exemptés" "$P / $F / $X"
+      ligne "Score sur les contrôles appliqués" "${S} %"
+      ligne "Score en comptant les exemptions comme des échecs" "$((SX / 10)),$((SX % 10)) %"
+      ligne "Exemptions déclarées dans les templates avec une justification" "$COMM sur $DECL"
+      jq -r '[(.results.skipped_checks // [])[] | "\(.check_id) · \(.check_name)"] | group_by(.) | map("| exemption | \(.[0]) (\(length)) |") | .[]' preuves/checkov-cfn.json >> "$SORTIE"
+      jq -r '[(.results.failed_checks // [])[] | "\(.check_id) · \(.resource)"] | map("| contrôle en échec | \(.) |") | .[]' preuves/checkov-cfn.json >> "$SORTIE"
+      # objectif tenu sur la mesure la plus stricte (exemptions comptées comme des échecs)
+      verdict "score ≥ 90 %, exemptions comptées comme des échecs (mesure de remplacement, Security Hub absent)" "$([ "$SX" -ge 900 ] && [ "$COMM" -eq "$DECL" ] && echo 0 || echo 1)"
+    fi
   fi ;;
 
 *) echo "scénario inconnu : $SCENARIO" >&2; exit 2 ;;
