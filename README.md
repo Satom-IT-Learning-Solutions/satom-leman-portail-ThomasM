@@ -18,7 +18,8 @@ Portail de **Groupe Léman Finance SA** reconstruit en *infrastructure as code* 
 | 09, 11 | Portail : CloudFront (HTTPS) → WAF régional → ALB HTTP (CloudFront seul, en-tête secret) → web-01/web-02 | `templates/07-portail.yaml` | `tests/07-portail.sh` |
 | 08 | Direct Connect : dxgw-leman (ASN 64513) associée au TGW, prod seule annoncée ; maquette principale/secours (local-pref, filtres) sur le VPN | `templates/commun/04-dx.yaml`, `docs/direct-connect.md` | `tests/commun/04-dx.sh` |
 | 10 | Route 53 : zone publique leman-finance.example (bascule prod → dev sur contrôle de santé 10 s), zone privée prod.leman.internal | `templates/commun/05-dns.yaml` | `tests/commun/05-dns.sh` |
-| 12, 13 | Supervision, reprise | à venir | — |
+| 12 | Supervision : alarmes sur les SLO (5xx, taux d'erreur, p95, cible HS) avec runbooks, tableau de bord, sujet SNS chiffré | `templates/06-alertes.yaml`, `templates/08-supervision.yaml`, `docs/runbooks/` | `tests/08-supervision.sh` |
+| 13 | Reprise, preuves (k6, ZAP, Lighthouse, pannes), DORA, SonarQube | à venir | — |
 
 ## Plan d'adressage
 

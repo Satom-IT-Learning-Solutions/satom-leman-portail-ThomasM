@@ -1,0 +1,167 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  SatomCloudNetwork - sprint 12 : alarmes critiques (une procedure par alarme dans docs/runbooks) vers le sujet SNS de
+  l'environnement, et tableau de bord du portail (ALB, cibles, CloudFront, WAF, pare-feu, tunnels VPN).
+
+Metadata:
+  Version: "1.0"
+  Sprint: "12"
+  # ADR 0017. Seuils = SLO de l'enonce : p95 < 500 ms, taux d'erreur < 0,5 %. Les metriques CloudFront sont en us-east-1
+  # (widgets avec "region": "us-east-1"). Les tunnels VPN sont trouves par recherche (la stack VPN est deployee apres).
+
+Parameters:
+  Environnement:
+    Type: String
+    AllowedValues: [dev, prod]
+
+Resources:
+  # 5xx produits par l'ALB lui-meme (aucune cible saine, 503) : critique
+  AlarmeAlb5xx:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub satom-${Environnement}-alb-5xx-TM
+      AlarmDescription: !Sub "[critique] L'ALB du portail ${Environnement} renvoie des erreurs 5xx. Runbook docs/runbooks/alb-5xx.md"
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_ELB_5XX_Count
+      Dimensions:
+        - Name: LoadBalancer
+          Value: !ImportValue {"Fn::Sub": "satom-${Environnement}-portail-TM-AlbFullName"}
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!ImportValue {"Fn::Sub": "satom-${Environnement}-alertes-TM-SujetAlertes"}]
+      OKActions: [!ImportValue {"Fn::Sub": "satom-${Environnement}-alertes-TM-SujetAlertes"}]
+
+  # SLO : taux d'erreur < 0,5 % (5xx des cibles / requetes), calcule sur 5 minutes
+  AlarmeTauxErreur:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub satom-${Environnement}-slo-erreurs-TM
+      AlarmDescription: !Sub "[critique] Taux d'erreur du portail ${Environnement} > 0,5 % (SLO). Runbook docs/runbooks/alb-5xx.md"
+      Metrics:
+        - Id: erreurs
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/ApplicationELB
+              MetricName: HTTPCode_Target_5XX_Count
+              Dimensions:
+                - Name: LoadBalancer
+                  Value: !ImportValue {"Fn::Sub": "satom-${Environnement}-portail-TM-AlbFullName"}
+            Period: 300
+            Stat: Sum
+        - Id: requetes
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/ApplicationELB
+              MetricName: RequestCount
+              Dimensions:
+                - Name: LoadBalancer
+                  Value: !ImportValue {"Fn::Sub": "satom-${Environnement}-portail-TM-AlbFullName"}
+            Period: 300
+            Stat: Sum
+        - Id: taux
+          Label: Taux d'erreur (%)
+          Expression: IF(requetes > 0, 100 * FILL(erreurs, 0) / requetes, 0)
+          ReturnData: true
+      EvaluationPeriods: 1
+      Threshold: 0.5
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!ImportValue {"Fn::Sub": "satom-${Environnement}-alertes-TM-SujetAlertes"}]
+      OKActions: [!ImportValue {"Fn::Sub": "satom-${Environnement}-alertes-TM-SujetAlertes"}]
+
+  # SLO : p95 < 500 ms
+  AlarmeLatence:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub satom-${Environnement}-slo-latence-TM
+      AlarmDescription: !Sub "[majeure] Latence p95 du portail ${Environnement} > 500 ms (SLO). Runbook docs/runbooks/latence.md"
+      Namespace: AWS/ApplicationELB
+      MetricName: TargetResponseTime
+      Dimensions:
+        - Name: LoadBalancer
+          Value: !ImportValue {"Fn::Sub": "satom-${Environnement}-portail-TM-AlbFullName"}
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0.5
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!ImportValue {"Fn::Sub": "satom-${Environnement}-alertes-TM-SujetAlertes"}]
+      OKActions: [!ImportValue {"Fn::Sub": "satom-${Environnement}-alertes-TM-SujetAlertes"}]
+
+  # Une cible du portail hors service (redondance perdue, service maintenu)
+  AlarmeCibleHs:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub satom-${Environnement}-cible-hs-TM
+      AlarmDescription: !Sub "[critique] Un serveur web du portail ${Environnement} est hors service. Runbook docs/runbooks/cible-hors-service.md"
+      Namespace: AWS/ApplicationELB
+      MetricName: UnHealthyHostCount
+      Dimensions:
+        - Name: LoadBalancer
+          Value: !ImportValue {"Fn::Sub": "satom-${Environnement}-portail-TM-AlbFullName"}
+        - Name: TargetGroup
+          Value: !ImportValue {"Fn::Sub": "satom-${Environnement}-portail-TM-GroupeWebFullName"}
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!ImportValue {"Fn::Sub": "satom-${Environnement}-alertes-TM-SujetAlertes"}]
+      OKActions: [!ImportValue {"Fn::Sub": "satom-${Environnement}-alertes-TM-SujetAlertes"}]
+
+  TableauDeBord:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub satom-portail-${Environnement}-TM
+      DashboardBody: !Sub
+        - |
+          {
+            "widgets": [
+              {"type": "text", "x": 0, "y": 0, "width": 24, "height": 2,
+               "properties": {"markdown": "## Portail des conseillers - ${Environnement}\nSLO : p95 < 500 ms, taux d'erreur < 0,5 %. Procedures : docs/runbooks/"}},
+              {"type": "metric", "x": 0, "y": 2, "width": 12, "height": 6,
+               "properties": {"title": "Requetes et erreurs (ALB)", "region": "${AWS::Region}", "stat": "Sum", "period": 60,
+                 "metrics": [["AWS/ApplicationELB", "RequestCount", "LoadBalancer", "${Alb}"],
+                             [".", "HTTPCode_Target_5XX_Count", ".", "."],
+                             [".", "HTTPCode_ELB_5XX_Count", ".", "."]]}},
+              {"type": "metric", "x": 12, "y": 2, "width": 12, "height": 6,
+               "properties": {"title": "Latence des cibles (p95, p99) - SLO 500 ms", "region": "${AWS::Region}", "period": 60,
+                 "metrics": [["AWS/ApplicationELB", "TargetResponseTime", "LoadBalancer", "${Alb}", {"stat": "p95"}],
+                             ["...", {"stat": "p99"}]],
+                 "annotations": {"horizontal": [{"label": "SLO p95", "value": 0.5}]}}},
+              {"type": "metric", "x": 0, "y": 8, "width": 8, "height": 6,
+               "properties": {"title": "Serveurs web sains / hors service", "region": "${AWS::Region}", "stat": "Maximum", "period": 60,
+                 "metrics": [["AWS/ApplicationELB", "HealthyHostCount", "TargetGroup", "${Groupe}", "LoadBalancer", "${Alb}"],
+                             [".", "UnHealthyHostCount", ".", ".", ".", "."]]}},
+              {"type": "metric", "x": 8, "y": 8, "width": 8, "height": 6,
+               "properties": {"title": "CloudFront : taux de cache et erreurs (us-east-1)", "region": "us-east-1", "stat": "Average", "period": 300,
+                 "metrics": [["AWS/CloudFront", "CacheHitRate", "Region", "Global", "DistributionId", "${Cdn}"],
+                             [".", "5xxErrorRate", ".", ".", ".", "."]]}},
+              {"type": "metric", "x": 16, "y": 8, "width": 8, "height": 6,
+               "properties": {"title": "WAF : requetes autorisees / bloquees", "region": "${AWS::Region}", "stat": "Sum", "period": 300,
+                 "metrics": [["AWS/WAFV2", "AllowedRequests", "WebACL", "${Waf}", "Region", "${AWS::Region}", "Rule", "ALL"],
+                             [".", "BlockedRequests", ".", ".", ".", ".", ".", "."]]}},
+              {"type": "metric", "x": 0, "y": 14, "width": 12, "height": 6,
+               "properties": {"title": "Pare-feu : paquets refuses (liste blanche)", "region": "${AWS::Region}", "stat": "Sum", "period": 300,
+                 "metrics": [["AWS/NetworkFirewall", "DroppedPackets", "FirewallName", "pf-${Environnement}-leman-TM", "Engine", "Stateful", "AvailabilityZone", "${AWS::Region}a"]]}},
+              {"type": "metric", "x": 12, "y": 14, "width": 12, "height": 6,
+               "properties": {"title": "Tunnels VPN UP (somme, objectif 4 = 2 sur 2 par site)", "region": "${AWS::Region}", "period": 300,
+                 "metrics": [[{"expression": "SUM(SEARCH('{AWS/VPN,TunnelIpAddress} MetricName=\"TunnelState\"', 'Maximum', 300))", "label": "tunnels UP", "id": "e1"}]]}}
+            ]
+          }
+        - Alb: !ImportValue {"Fn::Sub": "satom-${Environnement}-portail-TM-AlbFullName"}
+          Groupe: !ImportValue {"Fn::Sub": "satom-${Environnement}-portail-TM-GroupeWebFullName"}
+          Cdn: !ImportValue {"Fn::Sub": "satom-${Environnement}-portail-TM-CloudFrontId"}
+          Waf: !ImportValue {"Fn::Sub": "satom-${Environnement}-portail-TM-WafNom"}
+
+Outputs:
+  TableauDeBord:
+    Value: !Sub satom-portail-${Environnement}-TM
