@@ -13,7 +13,7 @@
    - tableau de bord CloudWatch `satom-portail-prod-TM` ;
    - boîte mail des alertes ;
    - CloudShell.
-4. Abonnement SNS confirmé. Le secret `ALERTE_EMAIL` est défini.
+4. Abonnements SNS **confirmés**, en prod et en dev. Le secret `ALERTE_EMAIL` est défini. Après toute reconstruction de la prod (`detruire tout` puis pipeline), un **nouvel** abonnement est créé : cliquer le lien de l'e-mail « AWS Notification - Subscription Confirmation » **pendant le déploiement**, sinon T08.6 bloque le job 6 avant les stacks communes (26.11, run #77).
 
 ## Déroulé
 
