@@ -2,6 +2,8 @@
 
 Source : workflow `preuves`, résumé du run et artefact `preuves-<scénario>-<run>`. Tableaux copiés tels quels depuis les journaux des runs.
 
+![Chronologie de la panne totale de la prod : nginx arrêté à 6 s, bascule DNS à 35 s, alarme et e-mail à 220 s, service rétabli à 226 s, retour DNS à 247 s](../figures/chronologie-panne-prod.svg)
+
 ## Run #13 (mesure complète, après la PR #35)
 
 ### Preuve : panne du portail de production (nginx arrêté sur web-01 et web-02) — 2026-11-25 22:40 UTC — 1e245bcf1ab92101a498be62026d81438fcc32ba

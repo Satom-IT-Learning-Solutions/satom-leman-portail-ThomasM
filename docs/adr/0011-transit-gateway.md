@@ -24,3 +24,7 @@
 - **Conséquences** :
   - **Coût :** environ 0,05 USD/h par attachement, plus 0,02 USD/Go traité. Le TGW est détruit après chaque séance.
   - **Le TGW ajoute un saut de routage.** L'écart de latence avec le peering, attendu à moins d'une milliseconde, est mesuré et non supposé.
+
+## Schéma
+
+![Tables du Transit Gateway : dev (route vers app-01), prod (routes vers dev-01 et les sites), sites (route vers la prod seule)](../figures/tgw-tables.svg)

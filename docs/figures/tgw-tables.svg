@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1150" height="420" viewBox="0 0 1150 420" font-family="Helvetica, Arial, sans-serif" fill="#1c2833">
+<defs><marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#34495e"/></marker></defs>
+<rect width="1150" height="420" fill="white"/>
+<text x="575.0" y="22" text-anchor="middle" font-size="15" font-weight="bold">Transit Gateway tgw-leman : trois tables, une par périmètre</text>
+<rect x="430" y="45" width="290" height="55" rx="8" fill="#eafaf1" stroke="#27ae60" stroke-width="1.6"/>
+<text x="575.0" y="69.0" text-anchor="middle" font-size="12" font-weight="bold" fill="#1c2833">Transit Gateway · ASN 64512</text>
+<text x="575.0" y="84.0" text-anchor="middle" font-size="11" font-weight="normal" fill="#1c2833">sans association ni propagation par défaut</text>
+<rect x="30" y="140" width="340" height="205" rx="10" fill="#eafaf1" stroke="#27ae60" stroke-width="1.6"/>
+<text x="200" y="165" text-anchor="middle" font-size="14" font-weight="bold" fill="#1c2833">Table « dev »</text>
+<text x="45" y="190" text-anchor="start" font-size="12" font-weight="normal" fill="#566573">associée : VPC dev</text>
+<line x1="40.0" y1="202.0" x2="360.0" y2="202.0" stroke="#a9dfbf" stroke-width="1"/>
+<text x="45" y="220" text-anchor="start" font-size="12" font-weight="bold" fill="#1c2833">routes</text>
+<text x="45" y="238" text-anchor="start" font-size="12" font-weight="normal" fill="#1c2833">10.0.2.0/24 (privé 1a prod, app-01)</text>
+<text x="45" y="255" text-anchor="start" font-size="12" font-weight="normal" fill="#1c2833">  → attachement prod · statique</text>
+<text x="200" y="333" text-anchor="middle" font-size="11" font-weight="bold" fill="#27ae60">aucun site, rien d&#x27;autre de la prod</text>
+<path d="M 575,100 L 200,140" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)"/>
+<rect x="405" y="140" width="340" height="205" rx="10" fill="#eafaf1" stroke="#27ae60" stroke-width="1.6"/>
+<text x="575" y="165" text-anchor="middle" font-size="14" font-weight="bold" fill="#1c2833">Table « prod »</text>
+<text x="420" y="190" text-anchor="start" font-size="12" font-weight="normal" fill="#566573">associée : VPC prod</text>
+<line x1="415.0" y1="202.0" x2="735.0" y2="202.0" stroke="#a9dfbf" stroke-width="1"/>
+<text x="420" y="220" text-anchor="start" font-size="12" font-weight="bold" fill="#1c2833">routes</text>
+<text x="420" y="238" text-anchor="start" font-size="12" font-weight="normal" fill="#1c2833">10.1.1.0/24 (public 1a dev, dev-01)</text>
+<text x="420" y="255" text-anchor="start" font-size="12" font-weight="normal" fill="#1c2833">  → attachement dev · statique</text>
+<text x="420" y="272" text-anchor="start" font-size="12" font-weight="normal" fill="#1c2833">192.168.10.0/24 → VPN siège · BGP</text>
+<text x="420" y="289" text-anchor="start" font-size="12" font-weight="normal" fill="#1c2833">192.168.20.0/24 → VPN agence · BGP</text>
+<text x="420" y="306" text-anchor="start" font-size="12" font-weight="normal" fill="#1c2833">datacenter → Direct Connect · BGP</text>
+<text x="575" y="333" text-anchor="middle" font-size="11" font-weight="bold" fill="#27ae60">seul lien entre les sites et le portail</text>
+<path d="M 575,100 L 575,140" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)"/>
+<rect x="780" y="140" width="340" height="205" rx="10" fill="#eafaf1" stroke="#27ae60" stroke-width="1.6"/>
+<text x="950" y="165" text-anchor="middle" font-size="14" font-weight="bold" fill="#1c2833">Table « sites »</text>
+<text x="795" y="190" text-anchor="start" font-size="12" font-weight="normal" fill="#566573">associées : VPN siège, VPN agence,</text>
+<text x="795" y="206" text-anchor="start" font-size="12" font-weight="normal" fill="#566573">Direct Connect</text>
+<line x1="790.0" y1="218.0" x2="1110.0" y2="218.0" stroke="#a9dfbf" stroke-width="1"/>
+<text x="795" y="236" text-anchor="start" font-size="12" font-weight="bold" fill="#1c2833">routes</text>
+<text x="795" y="254" text-anchor="start" font-size="12" font-weight="normal" fill="#1c2833">10.0.0.0/16 (VPC prod)</text>
+<text x="795" y="271" text-anchor="start" font-size="12" font-weight="normal" fill="#1c2833">  → attachement prod · propagée</text>
+<text x="950" y="333" text-anchor="middle" font-size="11" font-weight="bold" fill="#27ae60">dev invisible pour les sites</text>
+<path d="M 575,100 L 950,140" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)"/>
+<text x="575" y="375" text-anchor="middle" font-size="12" font-weight="normal" fill="#566573">Preuves : C02 (tables séparées, chemin dev-01 → app-01 par le TGW, Reachability Analyzer),</text>
+<text x="575" y="393" text-anchor="middle" font-size="12" font-weight="normal" fill="#566573">C03.4 (la table prod a appris les deux sites), C03.5 (la table sites ne connaît que la prod ; la table dev aucun site).</text>
+</svg>

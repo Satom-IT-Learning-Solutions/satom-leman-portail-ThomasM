@@ -23,4 +23,6 @@ Mesures déjà relevées par la pipeline (tests C01.7 et C02.7, run #25 et run #
 | Peering | 30 s / 5 | 1 464 | 1,56 ms | 2,66 ms | non relevé | 0 % |
 | Transit Gateway | 30 s / 5 | 1 455 | 2,18 ms | 3,41 ms | non relevé | 0 % |
 
+![Peering : médiane 1,56 ms, p95 2,66 ms ; Transit Gateway : médiane 2,18 ms, p95 3,41 ms](../figures/latences-reseau.svg)
+
 Le p99 n'était pas extrait par ces deux tests ; il l'est pour les mesures du portail (`charge.md`, `panne-cible.md`).

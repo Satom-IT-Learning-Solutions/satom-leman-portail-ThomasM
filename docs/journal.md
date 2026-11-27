@@ -50,6 +50,8 @@ Calcul : `scripts/dora.py --json` (37 exécutions sur `main`, au 27.11), regroup
 | 13 Reprise et preuves | 11 | 29 min | 2 sur 13 | 44 min |
 | **Total** | **24** | **29 min** | **13 sur 37 (35,1 %)** | **1 h 00** |
 
+![Exécutions sur main par sprint, réussies et en échec ; données dans le tableau ci-dessus](figures/dora-par-sprint.svg)
+
 **Lecture :**
 - **Sprints 02 à 06 :** un échec chacun, ou deux, presque tous dus à des droits IAM découverts au premier déploiement. Le contrôle des droits en PR (#17) a supprimé cette cause : aucun échec suivant ne vient d'un droit manquant.
 - **Sprint 07 :** 4 échecs, venus de l'environnement et non du code réseau : runtime Lambda sans `cfnresponse`, limite de 32 vCPU du compte partagé, groupe de journaux recréé par Lambda, puis une lecture de test. Le MTTR de 11 h 40 couvre une nuit : la mise en production suivante est celle du 25.11 au matin (#50).

@@ -32,3 +32,7 @@
   - **Coût :** environ 0,05 USD/h par connexion VPN et par attachement, plus 2 t3.micro et 2 IP élastiques, soit environ 0,25 USD/h. Tout est détruit chaque soir.
   - **Délai :** les tunnels montent 5 à 10 minutes après le déploiement, le temps que les routeurs installent strongSwan et FRR. Le test C03.3 attend jusqu'à 15 minutes.
   - **En production réelle :** les passerelles du client (équipements du siège et de l'agence) remplacent les routeurs simulés. Le template ne change que par les adresses et les ASN.
+
+## Schéma
+
+![VPN du siège : deux tunnels IKEv2, BGP principal (local-pref 200) et secours (local-pref 100, AS-path allongé), filtres de préfixes](../figures/vpn-bgp.svg)
