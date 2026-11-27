@@ -1,0 +1,197 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1000" viewBox="0 0 1400 1000" font-family="Helvetica, Arial, sans-serif" fill="#1c2833">
+<defs>
+<marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#34495e"/></marker>
+<marker id="fd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#34495e"/></marker>
+</defs>
+<rect width="1400" height="1000" fill="white"/>
+<text x="700.0" y="18" text-anchor="middle" font-size="15" font-weight="bold">Portail des conseillers — Groupe Léman Finance (équipe TM)</text>
+<rect x="220" y="110" width="920" height="750" rx="12" fill="none" stroke="#232f3e" stroke-width="1.4" stroke-dasharray="0"/>
+<text x="232" y="852" font-size="14" font-weight="bold" fill="#232f3e">AWS · eu-north-1 (Stockholm) · compte partagé, ressources suffixées -TM</text>
+<rect x="240" y="230" width="670" height="365" rx="12" fill="none" stroke="#2e86c1" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="252" y="249" font-size="13" font-weight="bold" fill="#2e86c1">VPC prod · 10.0.0.0/16 · zones 1a et 1b</text>
+<rect x="250" y="345" width="650" height="112" rx="12" fill="none" stroke="#2e86c1" stroke-width="1.4" stroke-dasharray="3 3"/>
+<text x="262" y="449" font-size="11" font-weight="bold" fill="#2e86c1">Sous-réseaux privés · sans IP publique · SSM, sans SSH</text>
+<rect x="240" y="615" width="335" height="135" rx="12" fill="none" stroke="#2e86c1" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="252" y="634" font-size="13" font-weight="bold" fill="#2e86c1">VPC dev · 10.1.0.0/16 · mêmes templates</text>
+<rect x="930" y="230" width="195" height="245" rx="12" fill="none" stroke="#8e44ad" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="942" y="249" font-size="13" font-weight="bold" fill="#8e44ad">Supervision</text>
+<rect x="1150" y="480" width="240" height="250" rx="12" fill="none" stroke="#7f8c8d" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="1162" y="499" font-size="13" font-weight="bold" fill="#7f8c8d">Client simulé · IPsec + BGP</text>
+<rect x="20" y="880" width="1370" height="105" rx="12" fill="none" stroke="#b7950b" stroke-width="1.4" stroke-dasharray="0"/>
+<text x="32" y="899" font-size="13" font-weight="bold" fill="#b7950b">Pipeline GitHub Actions · OIDC, aucune clé · CloudFormation par change sets</text>
+<rect x="20" y="25" width="180" height="60" rx="8" fill="#fff4e5" stroke="#e67e22" stroke-width="1.6"/>
+<text x="110.0" y="51.5" text-anchor="middle" font-size="12" font-weight="bold">Conseillers</text>
+<text x="110.0" y="66.5" text-anchor="middle" font-size="11" font-weight="normal">navigateur, HTTPS</text>
+<rect x="700" y="25" width="200" height="60" rx="8" fill="#eafaf1" stroke="#27ae60" stroke-width="1.6"/>
+<text x="800.0" y="51.5" text-anchor="middle" font-size="12" font-weight="bold">Internet</text>
+<text x="800.0" y="66.5" text-anchor="middle" font-size="11" font-weight="normal">sorties filtrées seulement</text>
+<rect x="20" y="140" width="180" height="120" rx="8" fill="#fdecea" stroke="#c0392b" stroke-width="1.6"/>
+<text x="110.0" y="174.0" text-anchor="middle" font-size="12" font-weight="bold">Route 53</text>
+<text x="110.0" y="189.0" text-anchor="middle" font-size="11" font-weight="normal">leman-finance.example</text>
+<text x="110.0" y="204.0" text-anchor="middle" font-size="11" font-weight="normal">bascule : prod (principal)</text>
+<text x="110.0" y="219.0" text-anchor="middle" font-size="11" font-weight="normal">→ dev (secours)</text>
+<text x="110.0" y="234.0" text-anchor="middle" font-size="11" font-weight="normal">contrôle HTTPS /sante, 10 s</text>
+<rect x="1165" y="370" width="215" height="60" rx="8" fill="#f4ecf7" stroke="#8e44ad" stroke-width="1.6"/>
+<text x="1272.5" y="396.5" text-anchor="middle" font-size="12" font-weight="bold">Exploitation</text>
+<text x="1272.5" y="411.5" text-anchor="middle" font-size="11" font-weight="normal">e-mail d&#x27;alerte + runbook</text>
+<rect x="1165" y="510" width="215" height="55" rx="8" fill="#f2f3f4" stroke="#7f8c8d" stroke-width="1.6"/>
+<text x="1272.5" y="534.0" text-anchor="middle" font-size="12" font-weight="bold">Siège Cornavin</text>
+<text x="1272.5" y="549.0" text-anchor="middle" font-size="11" font-weight="normal">192.168.10.0/24 · strongSwan + FRR</text>
+<rect x="1165" y="580" width="215" height="55" rx="8" fill="#f2f3f4" stroke="#7f8c8d" stroke-width="1.6"/>
+<text x="1272.5" y="604.0" text-anchor="middle" font-size="12" font-weight="bold">Agence</text>
+<text x="1272.5" y="619.0" text-anchor="middle" font-size="11" font-weight="normal">192.168.20.0/24 · strongSwan + FRR</text>
+<rect x="1165" y="655" width="215" height="60" rx="8" fill="#f2f3f4" stroke="#7f8c8d" stroke-width="1.6"/>
+<text x="1272.5" y="681.5" text-anchor="middle" font-size="12" font-weight="bold">Datacenter</text>
+<text x="1272.5" y="696.5" text-anchor="middle" font-size="11" font-weight="normal">Direct Connect (conception)</text>
+<rect x="1075" y="22" width="14" height="12" rx="2" fill="#fdecea" stroke="#c0392b"/>
+<text x="1095" y="32" font-size="11">Entrée et sécurité</text>
+<rect x="1075" y="39" width="14" height="12" rx="2" fill="#e8f4fd" stroke="#2e86c1"/>
+<text x="1095" y="49" font-size="11">Calcul</text>
+<rect x="1075" y="56" width="14" height="12" rx="2" fill="#eafaf1" stroke="#27ae60"/>
+<text x="1095" y="66" font-size="11">Réseau</text>
+<rect x="1075" y="73" width="14" height="12" rx="2" fill="#f4ecf7" stroke="#8e44ad"/>
+<text x="1095" y="83" font-size="11">Supervision</text>
+<rect x="1075" y="90" width="14" height="12" rx="2" fill="#f2f3f4" stroke="#7f8c8d"/>
+<text x="1095" y="100" font-size="11">Client</text>
+<line x1="1190" y1="28" x2="1220" y2="28" stroke="#34495e" stroke-width="2.6"/><text x="1225" y="32" font-size="11">flux du portail</text>
+<line x1="1190" y1="45" x2="1220" y2="45" stroke="#34495e" stroke-width="1.5" stroke-dasharray="6 4"/><text x="1225" y="49" font-size="11">secours, sortie, mesures</text>
+<rect x="240" y="140" width="170" height="65" rx="8" fill="#fdecea" stroke="#c0392b" stroke-width="1.6"/>
+<text x="325.0" y="161.5" text-anchor="middle" font-size="12" font-weight="bold">CloudFront</text>
+<text x="325.0" y="176.5" text-anchor="middle" font-size="11" font-weight="normal">HTTPS + HSTS</text>
+<text x="325.0" y="191.5" text-anchor="middle" font-size="11" font-weight="normal">cache /static/*</text>
+<rect x="450" y="140" width="190" height="65" rx="8" fill="#fdecea" stroke="#c0392b" stroke-width="1.6"/>
+<text x="545.0" y="169.0" text-anchor="middle" font-size="12" font-weight="bold">WAF régional</text>
+<text x="545.0" y="184.0" text-anchor="middle" font-size="11" font-weight="normal">SQLi · Log4j · limite de débit</text>
+<rect x="450" y="265" width="190" height="60" rx="8" fill="#fdecea" stroke="#c0392b" stroke-width="1.6"/>
+<text x="545.0" y="291.5" text-anchor="middle" font-size="12" font-weight="bold">ALB · sous-réseaux publics</text>
+<text x="545.0" y="306.5" text-anchor="middle" font-size="11" font-weight="normal">CloudFront seul + en-tête secret</text>
+<rect x="700" y="265" width="190" height="60" rx="8" fill="#eafaf1" stroke="#27ae60" stroke-width="1.6"/>
+<text x="795.0" y="291.5" text-anchor="middle" font-size="12" font-weight="bold">NAT + Internet Gateway</text>
+<text x="795.0" y="306.5" text-anchor="middle" font-size="11" font-weight="normal">sortie unique</text>
+<rect x="265" y="375" width="125" height="55" rx="8" fill="#e8f4fd" stroke="#2e86c1" stroke-width="1.6"/>
+<text x="327.5" y="399.0" text-anchor="middle" font-size="12" font-weight="bold">web-01</text>
+<text x="327.5" y="414.0" text-anchor="middle" font-size="11" font-weight="normal">zone 1a · nginx</text>
+<rect x="405" y="375" width="125" height="55" rx="8" fill="#e8f4fd" stroke="#2e86c1" stroke-width="1.6"/>
+<text x="467.5" y="399.0" text-anchor="middle" font-size="12" font-weight="bold">web-02</text>
+<text x="467.5" y="414.0" text-anchor="middle" font-size="11" font-weight="normal">zone 1b · nginx</text>
+<rect x="560" y="375" width="150" height="55" rx="8" fill="#e8f4fd" stroke="#2e86c1" stroke-width="1.6"/>
+<text x="635.0" y="399.0" text-anchor="middle" font-size="12" font-weight="bold">app-01</text>
+<text x="635.0" y="414.0" text-anchor="middle" font-size="11" font-weight="normal">zone 1a · API 8080</text>
+<rect x="725" y="375" width="165" height="55" rx="8" fill="#eafaf1" stroke="#27ae60" stroke-width="1.6"/>
+<text x="807.5" y="391.5" text-anchor="middle" font-size="12" font-weight="bold">Endpoints privés SSM</text>
+<text x="807.5" y="406.5" text-anchor="middle" font-size="11" font-weight="normal">ssm · ssmmessages</text>
+<text x="807.5" y="421.5" text-anchor="middle" font-size="11" font-weight="normal">ec2messages</text>
+<rect x="545" y="480" width="230" height="60" rx="8" fill="#eafaf1" stroke="#27ae60" stroke-width="1.6"/>
+<text x="660.0" y="506.5" text-anchor="middle" font-size="12" font-weight="bold">Network Firewall</text>
+<text x="660.0" y="521.5" text-anchor="middle" font-size="11" font-weight="normal">liste blanche de domaines (SNI, Host)</text>
+<rect x="255" y="650" width="185" height="75" rx="8" fill="#e8f4fd" stroke="#2e86c1" stroke-width="1.6"/>
+<text x="347.5" y="676.5" text-anchor="middle" font-size="12" font-weight="bold">Portail de secours</text>
+<text x="347.5" y="691.5" text-anchor="middle" font-size="11" font-weight="normal">même chaîne que la prod</text>
+<text x="347.5" y="706.5" text-anchor="middle" font-size="11" font-weight="normal">CloudFront → ALB → web</text>
+<rect x="450" y="650" width="115" height="75" rx="8" fill="#e8f4fd" stroke="#2e86c1" stroke-width="1.6"/>
+<text x="507.5" y="676.5" text-anchor="middle" font-size="12" font-weight="bold">dev-01</text>
+<text x="507.5" y="691.5" text-anchor="middle" font-size="11" font-weight="normal">poste de test</text>
+<text x="507.5" y="706.5" text-anchor="middle" font-size="11" font-weight="normal">(k6, mesures)</text>
+<rect x="600" y="640" width="250" height="85" rx="8" fill="#eafaf1" stroke="#27ae60" stroke-width="1.6"/>
+<text x="725.0" y="671.5" text-anchor="middle" font-size="12" font-weight="bold">Transit Gateway · tgw-leman</text>
+<text x="725.0" y="686.5" text-anchor="middle" font-size="11" font-weight="normal">ASN 64512</text>
+<text x="725.0" y="701.5" text-anchor="middle" font-size="11" font-weight="normal">tables séparées : dev · prod · sites</text>
+<rect x="940" y="520" width="175" height="85" rx="8" fill="#eafaf1" stroke="#27ae60" stroke-width="1.6"/>
+<text x="1027.5" y="551.5" text-anchor="middle" font-size="12" font-weight="bold">VPN site à site</text>
+<text x="1027.5" y="566.5" text-anchor="middle" font-size="11" font-weight="normal">2 sites × 2 tunnels IKEv2</text>
+<text x="1027.5" y="581.5" text-anchor="middle" font-size="11" font-weight="normal">BGP : principal / secours</text>
+<rect x="940" y="640" width="175" height="75" rx="8" fill="#eafaf1" stroke="#27ae60" stroke-width="1.6"/>
+<text x="1027.5" y="666.5" text-anchor="middle" font-size="12" font-weight="bold">dxgw-leman · ASN 64513</text>
+<text x="1027.5" y="681.5" text-anchor="middle" font-size="11" font-weight="normal">Direct Connect</text>
+<text x="1027.5" y="696.5" text-anchor="middle" font-size="11" font-weight="normal">prod seule annoncée</text>
+<rect x="945" y="265" width="165" height="85" rx="8" fill="#f4ecf7" stroke="#8e44ad" stroke-width="1.6"/>
+<text x="1027.5" y="289.0" text-anchor="middle" font-size="12" font-weight="bold">CloudWatch</text>
+<text x="1027.5" y="304.0" text-anchor="middle" font-size="11" font-weight="normal">4 alarmes portail + 2 VPN</text>
+<text x="1027.5" y="319.0" text-anchor="middle" font-size="11" font-weight="normal">seuils = SLO · tableau de bord</text>
+<text x="1027.5" y="334.0" text-anchor="middle" font-size="11" font-weight="normal">journaux KMS, 365 jours</text>
+<rect x="945" y="375" width="165" height="75" rx="8" fill="#f4ecf7" stroke="#8e44ad" stroke-width="1.6"/>
+<text x="1027.5" y="401.5" text-anchor="middle" font-size="12" font-weight="bold">SNS chiffré KMS</text>
+<text x="1027.5" y="416.5" text-anchor="middle" font-size="11" font-weight="normal">ALARM et OK</text>
+<text x="1027.5" y="431.5" text-anchor="middle" font-size="11" font-weight="normal">→ e-mail</text>
+<rect x="40" y="910" width="230" height="62" rx="8" fill="#fef9e7" stroke="#b7950b" stroke-width="1.6"/>
+<text x="155.0" y="930.0" text-anchor="middle" font-size="12" font-weight="bold">PR</text>
+<text x="155.0" y="945.0" text-anchor="middle" font-size="11" font-weight="normal">lint · Checkov · cfn-guard</text>
+<text x="155.0" y="960.0" text-anchor="middle" font-size="11" font-weight="normal">droits IAM · SonarQube · Grype</text>
+<path d="M 270,941 L 298,941" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)"/>
+<rect x="298" y="910" width="175" height="62" rx="8" fill="#fef9e7" stroke="#b7950b" stroke-width="1.6"/>
+<text x="385.5" y="930.0" text-anchor="middle" font-size="12" font-weight="bold">dev</text>
+<text x="385.5" y="945.0" text-anchor="middle" font-size="11" font-weight="normal">change sets</text>
+<text x="385.5" y="960.0" text-anchor="middle" font-size="11" font-weight="normal">+ tests</text>
+<path d="M 473,941 L 501,941" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)"/>
+<rect x="501" y="910" width="175" height="62" rx="8" fill="#fef9e7" stroke="#b7950b" stroke-width="1.6"/>
+<text x="588.5" y="930.0" text-anchor="middle" font-size="12" font-weight="bold">Validation</text>
+<text x="588.5" y="945.0" text-anchor="middle" font-size="11" font-weight="normal">manuelle</text>
+<text x="588.5" y="960.0" text-anchor="middle" font-size="11" font-weight="normal">(environnement prod)</text>
+<path d="M 676,941 L 704,941" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)"/>
+<rect x="704" y="910" width="175" height="62" rx="8" fill="#fef9e7" stroke="#b7950b" stroke-width="1.6"/>
+<text x="791.5" y="930.0" text-anchor="middle" font-size="12" font-weight="bold">prod</text>
+<text x="791.5" y="945.0" text-anchor="middle" font-size="11" font-weight="normal">change sets</text>
+<text x="791.5" y="960.0" text-anchor="middle" font-size="11" font-weight="normal">+ tests</text>
+<path d="M 879,941 L 907,941" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)"/>
+<rect x="907" y="910" width="230" height="62" rx="8" fill="#fef9e7" stroke="#b7950b" stroke-width="1.6"/>
+<text x="1022.0" y="930.0" text-anchor="middle" font-size="12" font-weight="bold">Stacks communes</text>
+<text x="1022.0" y="945.0" text-anchor="middle" font-size="11" font-weight="normal">peering · TGW · VPN</text>
+<text x="1022.0" y="960.0" text-anchor="middle" font-size="11" font-weight="normal">Direct Connect · DNS</text>
+<path d="M 1137,941 L 1165,941" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)"/>
+<rect x="1165" y="910" width="175" height="62" rx="8" fill="#fef9e7" stroke="#b7950b" stroke-width="1.6"/>
+<text x="1252.5" y="930.0" text-anchor="middle" font-size="12" font-weight="bold">Contrôles</text>
+<text x="1252.5" y="945.0" text-anchor="middle" font-size="11" font-weight="normal">dérive · DORA</text>
+<text x="1252.5" y="960.0" text-anchor="middle" font-size="11" font-weight="normal">journal</text>
+<path d="M 110,85 L 110,140" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)"/>
+<rect x="128" y="104" width="27" height="16" rx="3" fill="white" fill-opacity="0.92"/>
+<text x="132" y="116" text-anchor="start" font-size="11" fill="#2c3e50">DNS</text>
+<circle cx="97" cy="112" r="10" fill="#e67e22"/><text x="97" y="116" text-anchor="middle" font-size="12" font-weight="bold" fill="white">1</text>
+<path d="M 200,50 L 325,50 L 325,140" fill="none" stroke="#34495e" stroke-width="2.6" marker-end="url(#f)"/>
+<rect x="242" y="32" width="39" height="16" rx="3" fill="white" fill-opacity="0.92"/>
+<text x="262" y="44" text-anchor="middle" font-size="11" fill="#2c3e50">HTTPS</text>
+<circle cx="338" cy="70" r="10" fill="#e67e22"/><text x="338" y="74" text-anchor="middle" font-size="12" font-weight="bold" fill="white">2</text>
+<path d="M 200,190 L 240,190" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)"/>
+<path d="M 110,260 L 110,690 L 255,690" fill="none" stroke="#34495e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#f)"/>
+<rect x="112" y="458" width="157" height="16" rx="3" fill="white" fill-opacity="0.92"/>
+<text x="116" y="470" text-anchor="start" font-size="11" fill="#2c3e50">secours si la prod tombe</text>
+<path d="M 410,172 L 450,172" fill="none" stroke="#34495e" stroke-width="2.6" marker-end="url(#f)"/>
+<path d="M 545,205 L 545,265" fill="none" stroke="#34495e" stroke-width="2.6" marker-end="url(#f)"/>
+<rect x="548" y="227" width="138" height="16" rx="3" fill="white" fill-opacity="0.92"/>
+<text x="552" y="239" text-anchor="start" font-size="11" fill="#2c3e50">HTTP + en-tête secret</text>
+<circle cx="532" cy="236" r="10" fill="#e67e22"/><text x="532" y="240" text-anchor="middle" font-size="12" font-weight="bold" fill="white">3</text>
+<path d="M 500,325 L 330,375" fill="none" stroke="#34495e" stroke-width="2.6" marker-end="url(#f)"/>
+<path d="M 520,325 L 468,375" fill="none" stroke="#34495e" stroke-width="2.6" marker-end="url(#f)"/>
+<path d="M 600,325 L 630,375" fill="none" stroke="#34495e" stroke-width="2.6" marker-end="url(#f)"/>
+<rect x="636" y="340" width="45" height="16" rx="3" fill="white" fill-opacity="0.92"/>
+<text x="640" y="352" text-anchor="start" font-size="11" fill="#2c3e50">/api/*</text>
+<path d="M 530,402 L 560,402" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)"/>
+<rect x="529" y="384" width="33" height="16" rx="3" fill="white" fill-opacity="0.92"/>
+<text x="545" y="396" text-anchor="middle" font-size="11" fill="#2c3e50">8080</text>
+<path d="M 650,430 L 650,480" fill="none" stroke="#34495e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#f)"/>
+<rect x="653" y="454" width="45" height="16" rx="3" fill="white" fill-opacity="0.92"/>
+<text x="657" y="466" text-anchor="start" font-size="11" fill="#2c3e50">sortie</text>
+<path d="M 775,510 L 900,510 L 900,312 L 890,312" fill="none" stroke="#34495e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#f)"/>
+<path d="M 795,265 L 795,85" fill="none" stroke="#34495e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#f)"/>
+<rect x="798" y="218" width="120" height="16" rx="3" fill="white" fill-opacity="0.92"/>
+<text x="802" y="230" text-anchor="start" font-size="11" fill="#2c3e50">domaines autorisés</text>
+<path d="M 507,650 L 507,468 L 575,468 L 575,430" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)"/>
+<rect x="358" y="466" width="169" height="16" rx="3" fill="white" fill-opacity="0.92"/>
+<text x="362" y="478" text-anchor="start" font-size="11" fill="#2c3e50">peering : app-01:8080 seul</text>
+<path d="M 725,595 L 725,640" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)" marker-start="url(#fd)"/>
+<path d="M 575,682 L 600,682" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)" marker-start="url(#fd)"/>
+<path d="M 850,665 L 905,665 L 905,562 L 940,562" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)" marker-start="url(#fd)"/>
+<path d="M 850,700 L 940,690" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)" marker-start="url(#fd)"/>
+<path d="M 1115,545 L 1165,537" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)" marker-start="url(#fd)"/>
+<path d="M 1115,580 L 1165,607" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)" marker-start="url(#fd)"/>
+<path d="M 1115,685 L 1165,685" fill="none" stroke="#34495e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#f)" marker-start="url(#fd)"/>
+<rect x="1127" y="667" width="27" height="16" rx="3" fill="white" fill-opacity="0.92"/>
+<text x="1140" y="679" text-anchor="middle" font-size="11" fill="#2c3e50">VIF</text>
+<path d="M 910,300 L 945,300" fill="none" stroke="#34495e" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#f)"/>
+<rect x="908" y="278" width="64" height="16" rx="3" fill="white" fill-opacity="0.92"/>
+<text x="912" y="290" text-anchor="start" font-size="11" fill="#2c3e50">métriques</text>
+<path d="M 1027,350 L 1027,375" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)"/>
+<path d="M 1110,410 L 1165,400" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)"/>
+<path d="M 700,880 L 700,862" fill="none" stroke="#34495e" stroke-width="1.5" marker-end="url(#f)"/>
+<rect x="706" y="861" width="467" height="16" rx="3" fill="white" fill-opacity="0.92"/>
+<text x="710" y="873" text-anchor="start" font-size="11" fill="#2c3e50">CloudFormation (rôle d&#x27;exécution, sans droit sur les rôles de la pipeline)</text>
+</svg>
