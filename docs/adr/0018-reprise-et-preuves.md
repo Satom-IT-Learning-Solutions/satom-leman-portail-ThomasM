@@ -15,6 +15,7 @@
     | `panne-prod` | 10, 12 | panne du portail de prod : bascule DNS < 60 s, alarme 5xx et e-mail < 5 min |
     | `coupure-vpn` | 07, 08 | coupure du tunnel principal : bascule BGP sur le secours, interruption vue du site, alarme `TunnelState` |
     | `conformite` | 12 / G4 | GuardDuty, Security Hub CIS, Config ; score de nos ressources ≥ 90 % |
+    | `disponibilite` | 10, 12 | disponibilité ≥ 99,5 % (contrôle de santé Route 53, minute par minute) et budget d'erreur consommé < 100 %, sur l'historique CloudWatch (ajout du 27.11) |
     | `rto-dev` | 13 / G5 | destruction puis reconstruction de dev (et des stacks communes qui en dépendent), tests compris |
 
     Chaque scénario écrit un tableau Markdown, repris dans `docs/mesures/`.

@@ -8,7 +8,7 @@ on:
       scenario:
         description: Scénario
         type: choice
-        options: [charge, dast, lighthouse, cache, panne-cible, panne-prod, coupure-vpn, conformite, rto-dev]
+        options: [charge, dast, lighthouse, cache, panne-cible, panne-prod, coupure-vpn, conformite, disponibilite, rto-dev]
         default: charge
 
 permissions:
