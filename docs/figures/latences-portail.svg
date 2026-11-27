@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="305" viewBox="0 0 900 305" font-family="Helvetica, Arial, sans-serif" fill="#1c2833">
+<defs><marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#34495e"/></marker></defs>
+<rect width="900" height="305" fill="white"/>
+<text x="450.0" y="22" text-anchor="middle" font-size="15" font-weight="bold">Latence du portail sous charge (k6, 2 min, 3 utilisateurs, preuves #5)</text>
+<line x1="170.0" y1="60.0" x2="170.0" y2="228.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="170.0" y="244" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">0</text>
+<line x1="239.0" y1="60.0" x2="239.0" y2="228.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="239.0" y="244" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">100</text>
+<line x1="308.0" y1="60.0" x2="308.0" y2="228.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="308.0" y="244" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">200</text>
+<line x1="377.0" y1="60.0" x2="377.0" y2="228.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="377.0" y="244" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">300</text>
+<line x1="446.0" y1="60.0" x2="446.0" y2="228.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="446.0" y="244" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">400</text>
+<line x1="515.0" y1="60.0" x2="515.0" y2="228.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="515.0" y="244" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">500</text>
+<line x1="584.0" y1="60.0" x2="584.0" y2="228.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="584.0" y="244" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">600</text>
+<line x1="653.0" y1="60.0" x2="653.0" y2="228.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="653.0" y="244" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">700</text>
+<line x1="722.0" y1="60.0" x2="722.0" y2="228.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="722.0" y="244" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">800</text>
+<line x1="791.0" y1="60.0" x2="791.0" y2="228.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="791.0" y="244" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">900</text>
+<line x1="860.0" y1="60.0" x2="860.0" y2="228.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="860.0" y="244" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">1000</text>
+<text x="515.0" y="262" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">millisecondes</text>
+<text x="160" y="85" text-anchor="end" font-size="12" font-weight="normal" fill="#1c2833">médiane</text>
+<path d="M170.0,68.0 h116.8 a4,4 0 0 1 4,4 v16.0 a4,4 0 0 1 -4,4 h-116.8 z" fill="#257de0"/>
+<text x="296.75" y="85" text-anchor="start" font-size="12" font-weight="bold" fill="#1c2833">175 ms</text>
+<text x="160" y="127" text-anchor="end" font-size="12" font-weight="normal" fill="#1c2833">p95</text>
+<path d="M170.0,110.0 h236.1 a4,4 0 0 1 4,4 v16.0 a4,4 0 0 1 -4,4 h-236.1 z" fill="#257de0"/>
+<text x="416.12" y="127" text-anchor="start" font-size="12" font-weight="bold" fill="#1c2833">348 ms</text>
+<text x="160" y="169" text-anchor="end" font-size="12" font-weight="normal" fill="#1c2833">p99</text>
+<path d="M170.0,152.0 h239.6 a4,4 0 0 1 4,4 v16.0 a4,4 0 0 1 -4,4 h-239.6 z" fill="#257de0"/>
+<text x="419.57" y="169" text-anchor="start" font-size="12" font-weight="bold" fill="#1c2833">353 ms</text>
+<text x="160" y="211" text-anchor="end" font-size="12" font-weight="normal" fill="#1c2833">max</text>
+<path d="M170.0,194.0 h245.8 a4,4 0 0 1 4,4 v16.0 a4,4 0 0 1 -4,4 h-245.8 z" fill="#257de0"/>
+<text x="425.78" y="211" text-anchor="start" font-size="12" font-weight="bold" fill="#1c2833">362 ms</text>
+<line x1="515.0" y1="52.0" x2="515.0" y2="228.0" stroke="#c0392b" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="511.0" y="48" text-anchor="end" font-size="11" font-weight="normal" fill="#c0392b">SLO p95 &lt; 500 ms</text>
+<line x1="860.0" y1="52.0" x2="860.0" y2="228.0" stroke="#c0392b" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="856.0" y="48" text-anchor="end" font-size="11" font-weight="normal" fill="#c0392b">SLO p99 &lt; 1 s</text>
+<text x="450" y="292" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">0 % d&#x27;erreur (objectif &lt; 0,5 %) · côté ALB, p95 de 2 ms : la latence vient surtout du trajet jusqu&#x27;à CloudFront</text>
+</svg>

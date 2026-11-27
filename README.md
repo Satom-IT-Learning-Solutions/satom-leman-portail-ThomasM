@@ -24,6 +24,7 @@ Portail de **Groupe Léman Finance SA** reconstruit en *infrastructure as code* 
 | [`docs/adr/`](docs/adr/) | 19 décisions d'architecture, dont le registre des dérogations de sécurité (0019) |
 | [`docs/mesures/`](docs/mesures/README.md) | preuves mesurées : charge, DAST, Lighthouse, cache, pannes, VPN, conformité, SonarQube, RTO |
 | [`docs/runbooks/`](docs/runbooks/README.md) | une procédure par alarme (symptôme, diagnostic, action corrective), et la reprise d'une stack bloquée |
+| [`docs/figures/`](docs/figures/README.md) | schémas et graphiques (SVG), avec leurs générateurs |
 | [`docs/direct-connect.md`](docs/direct-connect.md) | conception Direct Connect et maquette principale/secours |
 | [`docs/demo.md`](docs/demo.md) | déroulé de la démonstration de 15 minutes |
 
@@ -57,6 +58,8 @@ Portail de **Groupe Léman Finance SA** reconstruit en *infrastructure as code* 
 Région **eu-north-1** (ADR 0001). Stacks : `satom-<env>-<couche>-TM` (par exemple `satom-dev-vpc-TM`), reliées par exports (ADR 0003). Tags posés sur chaque stack et propagés : `Projet=SatomCloudNetwork`, `Equipe=TM`, `Environnement`, `Module`.
 
 ## Pipeline
+
+![Pipeline : contrôles sur chaque PR, déploiement après fusion avec validation manuelle, workflows manuels, identité OIDC](docs/figures/pipeline.svg)
 
 | Étape | Outils | Quand |
 |---|---|---|

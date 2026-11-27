@@ -2,6 +2,8 @@
 
 Source : workflow `preuves`, résumé du run et artefact `preuves-<scénario>-<run>`. Tableaux copiés tels quels depuis les journaux des runs.
 
+![VPN du siège : tunnel principal (local-pref 200) et tunnel de secours (local-pref 100, AS-path allongé), mesure de la coupure](../figures/vpn-bgp.svg)
+
 | Mesure | Run #8 | Run #10 (après PR #30) |
 |---|---|---|
 | Route vers la prod basculée sur le secours après | 32 s | 32 s |

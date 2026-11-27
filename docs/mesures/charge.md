@@ -13,6 +13,8 @@ Source : workflow `preuves`, résumé du run et artefact `preuves-<scénario>-<r
 | Seuils (SLO de l'énoncé) | p95 < 500 ms, p99 < 1 s, erreurs < 0,5 % |
 | Pourquoi 3 utilisateurs | rester sous la limite de débit du WAF (3 000 requêtes / 5 min par adresse) : au-delà, on mesurerait le WAF, pas le portail |
 
+![Latences du portail sous charge : médiane 175 ms, p95 348 ms, p99 353 ms, max 362 ms, sous les SLO de 500 ms et 1 s](../figures/latences-portail.svg)
+
 ## Run #5
 
 ### Preuve : charge k6 sur le portail de production (SLO p95 < 500 ms, p99 < 1 s, erreurs < 0,5 %) — 2026-11-25 13:29 UTC — 3ad3ec5c67e612247cbedec2fb8ce2d31c305e82

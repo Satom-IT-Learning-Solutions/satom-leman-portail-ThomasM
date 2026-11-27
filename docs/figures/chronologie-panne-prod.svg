@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="360" viewBox="0 0 1100 360" font-family="Helvetica, Arial, sans-serif" fill="#1c2833">
+<defs><marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#34495e"/></marker></defs>
+<rect width="1100" height="360" fill="white"/>
+<text x="550.0" y="22" text-anchor="middle" font-size="15" font-weight="bold">Panne totale de la prod (preuves #13, 25.11) : chronologie mesurée</text>
+<line x1="190.0" y1="70.0" x2="190.0" y2="285.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="190.0" y="302" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">0 s</text>
+<line x1="277.0" y1="70.0" x2="277.0" y2="285.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="277.0" y="302" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">30 s</text>
+<line x1="364.0" y1="70.0" x2="364.0" y2="285.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="364.0" y="302" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">1 min</text>
+<line x1="451.0" y1="70.0" x2="451.0" y2="285.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="451.0" y="302" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">1 min 30 s</text>
+<line x1="538.0" y1="70.0" x2="538.0" y2="285.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="538.0" y="302" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">2 min</text>
+<line x1="625.0" y1="70.0" x2="625.0" y2="285.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="625.0" y="302" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">2 min 30 s</text>
+<line x1="712.0" y1="70.0" x2="712.0" y2="285.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="712.0" y="302" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">3 min</text>
+<line x1="799.0" y1="70.0" x2="799.0" y2="285.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="799.0" y="302" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">3 min 30 s</text>
+<line x1="886.0" y1="70.0" x2="886.0" y2="285.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="886.0" y="302" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">4 min</text>
+<line x1="973.0" y1="70.0" x2="973.0" y2="285.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="973.0" y="302" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">4 min 30 s</text>
+<line x1="1060.0" y1="70.0" x2="1060.0" y2="285.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="1060.0" y="302" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">5 min</text>
+<text x="180" y="322" text-anchor="start" font-size="11" font-weight="normal" fill="#566573">temps depuis le début de la panne (22:40:59 UTC)</text>
+<text x="178" y="111" text-anchor="end" font-size="12" font-weight="bold" fill="#1c2833">Portail de prod (nginx)</text>
+<text x="178" y="171" text-anchor="end" font-size="12" font-weight="bold" fill="#1c2833">DNS etat.portail</text>
+<text x="178" y="231" text-anchor="end" font-size="12" font-weight="bold" fill="#1c2833">Supervision</text>
+<path d="M207.4,95.0 h634.0 a4,4 0 0 1 4,4 v16.0 a4,4 0 0 1 -4,4 h-634.0 z" fill="#f47230"/>
+<text x="526.4" y="112" text-anchor="middle" font-size="11" font-weight="bold" fill="white">arrêté : 502/503 renvoyés par l&#x27;ALB</text>
+<path d="M291.5,155.0 h610.8 a4,4 0 0 1 4,4 v16.0 a4,4 0 0 1 -4,4 h-610.8 z" fill="#257de0"/>
+<text x="598.9" y="172" text-anchor="middle" font-size="11" font-weight="bold" fill="white">répond « secours-dev »</text>
+<line x1="364.0" y1="60.0" x2="364.0" y2="285.0" stroke="#c0392b" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="360.0" y="56" text-anchor="end" font-size="11" font-weight="normal" fill="#c0392b">objectif bascule &lt; 60 s</text>
+<line x1="1060.0" y1="60.0" x2="1060.0" y2="285.0" stroke="#c0392b" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1056.0" y="56" text-anchor="end" font-size="11" font-weight="normal" fill="#c0392b">objectif alerte &lt; 5 min</text>
+<circle cx="207.4" cy="107" r="5" fill="white" stroke="#1c2833" stroke-width="2"/>
+<circle cx="291.5" cy="167" r="5" fill="white" stroke="#1c2833" stroke-width="2"/>
+<circle cx="828.0" cy="227" r="5" fill="white" stroke="#1c2833" stroke-width="2"/>
+<circle cx="845.4" cy="107" r="5" fill="white" stroke="#1c2833" stroke-width="2"/>
+<circle cx="906.3" cy="167" r="5" fill="white" stroke="#1c2833" stroke-width="2"/>
+<rect x="212" y="79" width="148" height="16" rx="3" fill="white" fill-opacity="0.95"/>
+<text x="215.4" y="90" text-anchor="start" font-size="11" font-weight="normal" fill="#1c2833">nginx arrêté (22:41:05)</text>
+<rect x="296" y="139" width="123" height="16" rx="3" fill="white" fill-opacity="0.95"/>
+<text x="299.5" y="150" text-anchor="start" font-size="11" font-weight="bold" fill="#1c2833">bascule DNS en 35 s</text>
+<rect x="850" y="79" width="148" height="16" rx="3" fill="white" fill-opacity="0.95"/>
+<text x="853.4" y="90" text-anchor="start" font-size="11" font-weight="normal" fill="#1c2833">service rétabli (226 s)</text>
+<rect x="911" y="139" width="166" height="16" rx="3" fill="white" fill-opacity="0.95"/>
+<text x="914.3" y="150" text-anchor="start" font-size="11" font-weight="normal" fill="#1c2833">retour sur la prod (247 s)</text>
+<circle cx="828.0" cy="227" r="6" fill="#6a4ce2"/>
+<text x="818.0" y="231" text-anchor="end" font-size="11" font-weight="bold" fill="#1c2833">alarme 5xx et publication SNS : 220 s</text>
+<rect x="836.0" y="219" width="16" height="12" rx="2" fill="white" stroke="#6a4ce2" stroke-width="1.6"/><path d="M836.0,219 l8,7 l8,-7" fill="none" stroke="#6a4ce2" stroke-width="1.4"/>
+<text x="858.0" y="231" text-anchor="start" font-size="11" font-weight="bold" fill="#1c2833">e-mail reçu : ~3 min 40 s</text>
+<text x="190" y="268" text-anchor="start" font-size="11" font-weight="normal" fill="#566573">Un point de 22:41 (108 erreurs 5xx, seuil 5) n&#x27;est évalué qu&#x27;à 22:44:38 : le délai vient de la publication des métriques de l&#x27;ALB.</text>
+</svg>

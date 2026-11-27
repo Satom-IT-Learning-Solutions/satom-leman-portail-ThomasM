@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="250" viewBox="0 0 900 250" font-family="Helvetica, Arial, sans-serif" fill="#1c2833">
+<defs><marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#34495e"/></marker></defs>
+<rect width="900" height="250" fill="white"/>
+<text x="450.0" y="22" text-anchor="middle" font-size="15" font-weight="bold">Chemin dev-01 → app-01 : peering ou Transit Gateway (k6, 30 s, 5 utilisateurs)</text>
+<rect x="170.0" y="42.0" width="12.0" height="12.0" rx="2" fill="#257de0" stroke="none"/>
+<text x="188" y="52" text-anchor="start" font-size="12" font-weight="normal" fill="#1c2833">peering</text>
+<rect x="242.2" y="42.0" width="12.0" height="12.0" rx="2" fill="#00b894" stroke="none"/>
+<text x="260.2" y="52" text-anchor="start" font-size="12" font-weight="normal" fill="#1c2833">Transit Gateway</text>
+<line x1="170.0" y1="70.0" x2="170.0" y2="190.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="170.0" y="206" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">0 ms</text>
+<line x1="342.5" y1="70.0" x2="342.5" y2="190.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="342.5" y="206" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">1 ms</text>
+<line x1="515.0" y1="70.0" x2="515.0" y2="190.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="515.0" y="206" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">2 ms</text>
+<line x1="687.5" y1="70.0" x2="687.5" y2="190.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="687.5" y="206" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">3 ms</text>
+<line x1="860.0" y1="70.0" x2="860.0" y2="190.0" stroke="#e5e8e8" stroke-width="1"/>
+<text x="860.0" y="206" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">4 ms</text>
+<text x="160" y="101" text-anchor="end" font-size="12" font-weight="normal" fill="#1c2833">médiane</text>
+<path d="M170.0,76.0 h265.1 a4,4 0 0 1 4,4 v12.0 a4,4 0 0 1 -4,4 h-265.1 z" fill="#257de0"/>
+<text x="445.1" y="91" text-anchor="start" font-size="11" font-weight="bold" fill="#1c2833">1,56 ms</text>
+<path d="M170.0,100.0 h372.0 a4,4 0 0 1 4,4 v12.0 a4,4 0 0 1 -4,4 h-372.0 z" fill="#00b894"/>
+<text x="552.05" y="115" text-anchor="start" font-size="11" font-weight="bold" fill="#1c2833">2,18 ms</text>
+<text x="160" y="161" text-anchor="end" font-size="12" font-weight="normal" fill="#1c2833">p95</text>
+<path d="M170.0,136.0 h454.9 a4,4 0 0 1 4,4 v12.0 a4,4 0 0 1 -4,4 h-454.9 z" fill="#257de0"/>
+<text x="634.85" y="151" text-anchor="start" font-size="11" font-weight="bold" fill="#1c2833">2,66 ms</text>
+<path d="M170.0,160.0 h584.2 a4,4 0 0 1 4,4 v12.0 a4,4 0 0 1 -4,4 h-584.2 z" fill="#00b894"/>
+<text x="764.225" y="175" text-anchor="start" font-size="11" font-weight="bold" fill="#1c2833">3,41 ms</text>
+<text x="450" y="235" text-anchor="middle" font-size="11" font-weight="normal" fill="#566573">Le TGW ajoute environ 0,6 ms en médiane ; il centralise en échange le routage des sites et des environnements.</text>
+</svg>

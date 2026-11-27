@@ -2,6 +2,8 @@
 
 Source : workflow `preuves`, scénario `rto-dev`, **run #12** du 25.11 (commit `8f15e8c`), 4 jobs verts. Le tableau du job « Bilan » n'est écrit que dans le résumé du run ; les durées ci-dessous sont recalculées à partir des horodatages des étapes (API GitHub), avec les mêmes bornes que le workflow (`t0` à `t3`).
 
+![Phases de la reprise : destruction 30 min 52 s, reconstruction de dev 23 min 54 s (RTO), tests 5 min 25 s, stacks communes 23 min 12 s, tests communs 3 min 08 s ; objectif RTO 60 min](../figures/rto-dev.svg)
+
 | Mesure | Bornes (UTC) | Valeur |
 |---|---|---|
 | Destruction de dev et des stacks communes (13 stacks) | 15:34:43 → 16:05:35 | 30 min 52 s (1 852 s) |
