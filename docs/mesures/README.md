@@ -2,18 +2,19 @@
 
 Chaque fichier reprend le tableau produit par un scénario du workflow `preuves` (artefact `preuves-<scénario>-<run>`, et résumé du run). Le numéro de run et le commit figurent dans le titre de chaque tableau.
 
-| Fichier | Scénario | Sprint / gate |
-|---|---|---|
-| `charge.md` | `charge` | 09 · G3 |
-| `dast.md` (+ `zap.html`) | `dast` | 09 · G3 |
-| `lighthouse.md` | `lighthouse` | 11 · G3 |
-| `cache.md` | `cache` | 11 · G3 |
-| `panne-cible.md` | `panne-cible` | 09 |
-| `panne-prod.md` | `panne-prod` | 10, 12 · G4 |
-| `coupure-vpn.md` | `coupure-vpn` | 07, 08 · G2 |
-| `conformite.md` | `conformite` | 12 · G4 |
-| `rto-dev.md` | `rto-dev` | 13 · G5 |
-| `sonarqube.md` | pipeline, job 2b | qualité de code |
+| Fichier | Scénario | Sprint / gate | Résultat clé |
+|---|---|---|---|
+| [`charge.md`](charge.md) | `charge` | 09 · G3 | p95 348 ms, p99 353 ms, 0 % d'erreur |
+| [`dast.md`](dast.md) | `dast` | 09 · G3 | ZAP : 0 alerte haute, 1 moyenne (en-tête CSP) ; rapport HTML complet dans l'artefact du run |
+| [`lighthouse.md`](lighthouse.md) | `lighthouse` | 11 · G3 | Performance 100, Accessibilité 100 |
+| [`cache.md`](cache.md) | `cache` | 11 · G3 | 50 requêtes sur 50 servies par le cache |
+| [`panne-cible.md`](panne-cible.md) | `panne-cible` | 09 | cible retirée en 14 s (23 s avant les contrôles à 5 s) |
+| [`panne-prod.md`](panne-prod.md) | `panne-prod` | 10, 12 · G4 | bascule DNS en 35 s, e-mail reçu en 3 min 40 s |
+| [`coupure-vpn.md`](coupure-vpn.md) | `coupure-vpn` | 07, 08 · G2 | bascule BGP en 32 s, alarme en 118 s |
+| [`conformite.md`](conformite.md) | `conformite` | 12 · G4 | Checkov : 91,7 %, exemptions comptées comme des échecs |
+| [`rto-dev.md`](rto-dev.md) | `rto-dev` | 13 · G5 | RTO 23 min 54 s (objectif < 60 min), RPO 0 |
+| [`sonarqube.md`](sonarqube.md) | pipeline, job 2b | qualité de code | 0 bug, couverture 60,5 %, 21 vulnérabilités triées |
+| [`destruction.md`](destruction.md) | workflow `detruire` | 13 | destruction complète, durée par stack |
 
 Mesures déjà relevées par la pipeline (tests C01.7 et C02.7, run #25 et run #33). Conditions : k6 sur dev-01, **5 utilisateurs virtuels pendant 30 s** (environ 50 requêtes par seconde), cible `http://app-01:8080/sante`.
 

@@ -2,7 +2,7 @@
 
 **Symptôme :** le déployeur attend 30 min une stack « en cours », puis abandonne. Ou il s'arrête sur `… en ROLLBACK_FAILED : intervention manuelle`.
 
-## 1. Constater
+## 1. Diagnostic : constater
 ```bash
 S=satom-<env>-<couche>-TM
 aws cloudformation describe-stacks --stack-name $S --query 'Stacks[0].StackStatus' --output text
@@ -10,7 +10,7 @@ aws cloudformation describe-stack-resources --stack-name $S --query "StackResour
 aws cloudformation describe-stack-events --stack-name $S --query "StackEvents[?contains(ResourceStatus,'FAILED')]|[:5].[LogicalResourceId,ResourceStatusReason]" --output text | sed -E 's/[0-9]{12}/<compte>/g'
 ```
 
-## 2. Cas connus
+## 2. Cas connus : cause et action corrective
 | Constat | Cause | Action |
 |---|---|---|
 | ressource `Custom::…` en `CREATE_IN_PROGRESS` ou `DELETE_IN_PROGRESS` depuis longtemps | la Lambda ne répond pas (journal `/satom/prod/lambda-vpn-TM`) ; délai borné à 5 min depuis le 24.11 (`ServiceTimeout`) | attendre le délai, puis la suite |

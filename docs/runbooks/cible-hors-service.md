@@ -2,18 +2,18 @@
 
 **Déclencheur** : `UnHealthyHostCount` ≥ 1 sur `tg-web` pendant 2 minutes. **Gravité** : critique, car la redondance est perdue. Le service continue sur l'autre serveur, puisque l'ALB ne lui envoie plus de trafic.
 
-## 1. Identifier le serveur
+## 1. Symptôme : identifier le serveur
 ```bash
 aws elbv2 describe-target-health --target-group-arn "$TG" --query 'TargetHealthDescriptions[?TargetHealth.State!=`healthy`].[Target.Id,TargetHealth.Reason,TargetHealth.Description]' --output table
 ```
 
-## 2. Diagnostiquer par SSM (sans SSH)
+## 2. Diagnostic par SSM (sans SSH)
 ```bash
 aws ssm start-session --target <id>
 sudo systemctl status nginx --no-pager; curl -s -o /dev/null -w '%{http_code}\n' http://localhost/sante
 ```
 
-## 3. Rétablir
+## 3. Action corrective : rétablir
 - `sudo systemctl restart nginx`. La cible redevient saine après 2 contrôles réussis, soit environ 20 s.
 - Instance défaillante : la terminer. La pipeline suivante la recrée, mais la stack signalera une dérive (étape 7) d'ici là.
 
