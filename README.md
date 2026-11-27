@@ -12,14 +12,14 @@ Portail de **Groupe Léman Finance SA** reconstruit en *infrastructure as code* 
 | Performance | p95 **348 ms**, p99 353 ms, 0 % d'erreur ; Lighthouse 100/100 ; cache 100 % | `docs/mesures/charge.md` |
 | Réseau | 4 tunnels VPN UP avec BGP ; coupure du tunnel principal : bascule en **32 s** | `docs/mesures/coupure-vpn.md` |
 | Reprise | **RTO de dev 23 min 54 s** (objectif < 60 min), RPO de la configuration 0 | `docs/mesures/rto-dev.md` |
-| Sécurité | 0 alerte haute (ZAP), Checkov 199/0/18, 21 vulnérabilités SonarQube toutes triées | `docs/mesures/`, ADR 0019 |
+| Sécurité et qualité | 0 alerte haute (ZAP), en-tête CSP ; Checkov 199/0/18 ; SonarQube : gate sur tout le code, couverture 94 %, 21 vulnérabilités triées et contrôlées | `docs/mesures/`, ADR 0019 |
 | DORA | 24 mises en prod, délai médian 29 min, taux d'échec 35,1 %, MTTR 1 h 00 | `docs/journal.md` |
 
 ## Documentation
 
 | Document | Contenu |
 |---|---|
-| [`docs/rapport.md`](docs/rapport.md) | rapport de 3 pages : architecture, résultats, écarts, actions correctives, risques |
+| [`docs/rapport.md`](docs/rapport.md) ([PDF](docs/rapport.pdf)) | rapport de 3 pages : architecture, résultats, écarts, actions correctives, risques ; PDF produit par `docs/rapport-pdf.sh` |
 | [`docs/journal.md`](docs/journal.md) | journal par sprint et par jour, indicateurs DORA par sprint, incidents |
 | [`docs/adr/`](docs/adr/) | 19 décisions d'architecture, dont le registre des dérogations de sécurité (0019) |
 | [`docs/mesures/`](docs/mesures/README.md) | preuves mesurées : charge, DAST, Lighthouse, cache, pannes, VPN, conformité, SonarQube, RTO |
@@ -65,7 +65,7 @@ Région **eu-north-1** (ADR 0001). Stacks : `satom-<env>-<couche>-TM` (par exemp
 |---|---|---|
 | 1 · Qualité | cfn-lint, yamllint, actionlint, shellcheck, tests unitaires (pytest), chevauchement des plages | chaque PR et chaque fusion |
 | 2 · Sécurité statique | Checkov (IaC), cfn-guard (`policies/guard`), **contrôle des droits IAM** (`scripts/verifier-droits.py`), Gitleaks | chaque PR et chaque fusion |
-| 2b · Qualité de code | SonarQube Community éphémère, couverture des tests unitaires ; rapport exporté (non bloquant) | chaque PR et chaque fusion |
+| 2b · Qualité de code | SonarQube Community éphémère : quality gate sur tout le code (couverture ≥ 80 %), vulnérabilités comparées à la liste triée | chaque PR (bloquant) et chaque fusion |
 | 3 · SBOM et SCA | Syft (SPDX), Grype (échec dès une vulnérabilité haute) | chaque PR et chaque fusion |
 | 4 · Déploiement dev | change sets, rôle d'exécution dédié (`scripts/deployer.sh`) | fusion dans `main` |
 | 5 · Tests dev | contrôles de configuration et mesures (`tests/run.sh`) | après le déploiement dev |
@@ -74,7 +74,7 @@ Région **eu-north-1** (ADR 0001). Stacks : `satom-<env>-<couche>-TM` (par exemp
 | Preuves | workflow manuel `preuves` : charge, DAST, Lighthouse, cache, pannes, VPN, conformité, RTO | à la demande (validation `prod`) |
 | Destruction | workflow manuel `detruire` : dev, prod, stacks communes ou tout | fin de séance (validation `prod`) |
 
-Le pipeline sur `main`, `preuves` et `detruire` partagent le groupe de concurrence `aws-TM` : un seul écrit dans AWS à la fois, les autres attendent dans une file (`queue: max`).
+Une fusion qui ne touche que la documentation ne lance pas le pipeline sur `main` (rien à déployer). Le pipeline sur `main`, `preuves` et `detruire` partagent le groupe de concurrence `aws-TM` : un seul écrit dans AWS à la fois, les autres attendent dans une file (`queue: max`).
 
 Écarts à l'outillage du brief : ADR 0004 (SonarQube, Security Hub), ADR 0008 (runner dans le VPC).
 

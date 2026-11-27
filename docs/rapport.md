@@ -23,7 +23,7 @@
 
 | Domaine | Preuve (mesurée, pas déclarée) | Résultat |
 |---|---|---|
-| Pipeline | lint, Checkov, cfn-guard, contrôle des droits IAM, Gitleaks, SBOM et Grype, SonarQube | vert ; SonarQube : 0 bug, 0 code smell, couverture 60,5 %, duplication 0 % ; **21 vulnérabilités (note E), toutes triées** (`mesures/sonarqube.md`, ADR 0019) |
+| Pipeline | lint, Checkov, cfn-guard, contrôle des droits IAM, Gitleaks, SBOM et Grype, SonarQube | vert ; quality gate **sur tout le code** (0 bug, notes A, couverture **94 %**, duplication 0 %) ; **21 vulnérabilités, toutes triées** et contrôlées à chaque run (ADR 0019) |
 | Isolement et sortie | Reachability Analyzer et `curl` par SSM, autorisé et refusé ; domaines hors liste | vert (T03, T05) : `google.com` et `example.com` bloqués, refus journalisés |
 | Peering et TGW | dev-01 → app-01:8080 seul ; tables séparées ; k6 (30 s, 5 utilisateurs) | vert (C01, C02) ; médiane **1,56 ms** par le peering, **2,18 ms** par le TGW |
 | VPN | 4 tunnels IKEv2, BGP ; coupure du tunnel principal du siège | vert (C03) ; bascule BGP en **32 s**, 13 s d'interruption vue du siège, alarme en **118 s** |

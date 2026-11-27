@@ -8,6 +8,9 @@ on:
     types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
+    # une fusion qui ne touche que la documentation ne redéploie rien (sinon le job 4 recréerait dev
+    # sans validation, même après la destruction finale) ; les contrôles des PR, eux, tournent toujours
+    paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
 
 permissions:

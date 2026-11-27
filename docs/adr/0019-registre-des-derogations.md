@@ -27,9 +27,22 @@
 | D10 | VPC des sites simulés sans journaux de flux ; groupe par défaut non restreint | CKV2_AWS_11, CKV2_AWS_12 | moins de traces sur le réseau simulé | réseau du client simulé, hors périmètre du portail ; journaux IKE et BGP dans CloudWatch ; seul le routeur a une interface, avec son propre groupe | 31.12.2026 |
 | D11 | DNSSEC non activé ; pas de journal des requêtes DNS publiques | CKV2_AWS_38, CKV2_AWS_39 | usurpation DNS ; moins de traces | la clé de signature et le journal doivent être en us-east-1, région exclue (ADR 0002, 0016) ; requêtes internes visibles dans les journaux de flux | 31.12.2026 |
 | D12 | Droits IAM sur toutes les ressources (`Resource: "*"`) pour des actions de lecture ou sans ressource ciblable | CKV_AWS_109, CKV_AWS_111 ; SonarQube S6304 (lignes 158, 186, 207, 293, 316, 463) | droits plus larges que nécessaire | lecture seule ou conditions (région, étiquette, service appelant) ; rôles de la pipeline inaccessibles au rôle d'exécution (ADR 0007, 0012) | 31.12.2026 |
-| D13 | **Rôle d'exécution : `route53:*` et `cloudfront:*` sur toutes les ressources** | SonarQube S6304 (ligne 302) | **dans le compte partagé, ce rôle pourrait modifier les zones et distributions d'autres équipes** | seul CloudFormation endosse ce rôle, pour des stacks `satom-*` revues en PR ; correction prévue : limiter par étiquette `Equipe=TM` dans une nouvelle version du socle | **prochaine version du socle** |
+| D13 | **Rôle d'exécution : `route53:*` et `cloudfront:*` sur toutes les ressources** | SonarQube S6304 (ligne 302) | **dans le compte partagé, ce rôle pourrait modifier les zones et distributions d'autres équipes** | seul CloudFormation endosse ce rôle, pour des stacks `satom-*` revues en PR ; correction préparée, non appliquée (voir ci-dessous) | **prochaine version du socle** |
 | D14 | GuardDuty, Security Hub et Config non activés | énoncé (score Security Hub ≥ 90 %) | menaces et dérives non détectées au niveau du compte | services du compte partagé, réservés à son propriétaire ; score de nos ressources par Checkov (91,7 %, exemptions comptées comme des échecs) ; dérive des stacks contrôlée à l'étape 7 (ADR 0017) | 31.12.2026 |
 | D15 | Instances privées (web-01, web-02, app-01 et leurs modèles) sans `AssociatePublicIpAddress: false` explicite | SonarQube S6329 (`05-calcul.yaml`, 5) | IP publique si un sous-réseau changeait de réglage | sous-réseaux privés sans IP publique automatique (T01.4) ; absence d'IP publique mesurée (T05.3) ; l'ajouter imposerait de remplacer les instances, dont les ID sont exportés | 31.12.2026 |
+
+## Correction prévue pour D13 (socle v3.2, non appliquée)
+
+Décision du 27.11 : la correction est documentée, mais pas déployée avant la destruction finale. Il faut redéployer le socle à la main et valider le tout (pipeline complet, puis `rto-dev`, qui crée et supprime CloudFront et le DNS) ; une condition trop stricte bloquerait des stacks en pleine création ou suppression.
+
+- **CloudFront** gère les conditions par étiquette :
+  - création seulement avec l'étiquette `Equipe=TM` (`aws:RequestTag/Equipe`) ;
+  - modification, invalidation et suppression seulement des distributions `Equipe=TM` (`aws:ResourceTag/Equipe`) ;
+  - lecture et liste sur toutes les ressources.
+- **Route 53** ne gère pas les étiquettes dans IAM :
+  - modification des enregistrements limitée à nos noms (`route53:ChangeResourceRecordSetsNormalizedRecordNames` : `*leman-finance.example`, `*prod.leman.internal`) ;
+  - la création et la suppression d'une zone restent ouvertes : risque résiduel, à couvrir en production réelle par un compte dédié.
+- **Validation** : redéployer le socle ; pipeline complet (mise à jour de CloudFront et du DNS) ; `rto-dev` (création et suppression) ; contrôle des droits (`verifier-droits.py`) mis à jour.
 
 ## Hors registre
 
