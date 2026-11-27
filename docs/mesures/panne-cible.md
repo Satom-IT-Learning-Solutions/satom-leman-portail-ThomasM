@@ -4,6 +4,17 @@ Source : workflow `preuves`, résumé du run et artefact `preuves-<scénario>-<r
 
 Objectif de l'énoncé (section 3.3) : temps de bascule après panne simulée < 60 s.
 
+## Conditions du test
+
+| Paramètre | Valeur |
+|---|---|
+| Outil | k6 (`tests/charge/portail.js`), lancé par le workflow `preuves` depuis un runner GitHub |
+| Cible | portail de prod par CloudFront (HTTPS), donc toute la chaîne : CloudFront → WAF → ALB → web-01/web-02 et app-01 |
+| Durée | **3 minutes ; web-01 arrêté 30 s après le début, pendant environ 75 s** |
+| Utilisateurs virtuels | **3**, chacun enchaîne accueil, `/api/sante` et `/static/style.css`, puis 1 s de pause |
+| Seuils (SLO de l'énoncé) | p95 < 500 ms, p99 < 1 s, erreurs < 0,5 % ; pour la panne, l'objectif est la bascule < 60 s |
+| Pourquoi 3 utilisateurs | rester sous la limite de débit du WAF (3 000 requêtes / 5 min par adresse) : au-delà, on mesurerait le WAF, pas le portail |
+
 ## Comparaison avant / après le passage des contrôles de santé à 5 s (PR #29)
 
 | Mesure | Run #6 (intervalle 10 s) | Run #9 (intervalle 5 s) |

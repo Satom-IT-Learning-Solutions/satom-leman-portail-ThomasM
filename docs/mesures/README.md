@@ -15,9 +15,11 @@ Chaque fichier reprend le tableau produit par un scénario du workflow `preuves`
 | `rto-dev.md` | `rto-dev` | 13 · G5 |
 | `sonarqube.md` | pipeline, job 2b | qualité de code |
 
-Mesures déjà relevées par la pipeline (tests C01.7 et C02.7, run #25 et run #33) :
+Mesures déjà relevées par la pipeline (tests C01.7 et C02.7, run #25 et run #33). Conditions : k6 sur dev-01, **5 utilisateurs virtuels pendant 30 s** (environ 50 requêtes par seconde), cible `http://app-01:8080/sante`.
 
-| Chemin dev-01 → app-01:8080 | Requêtes | Médiane | p95 |
-|---|---|---|---|
-| Peering | 1 464 | 1,56 ms | 2,66 ms |
-| Transit Gateway | 1 455 | 2,18 ms | 3,41 ms |
+| Chemin dev-01 → app-01:8080 | Durée / utilisateurs | Requêtes | Médiane | p95 | p99 | Erreurs |
+|---|---|---|---|---|---|---|
+| Peering | 30 s / 5 | 1 464 | 1,56 ms | 2,66 ms | non relevé | 0 % |
+| Transit Gateway | 30 s / 5 | 1 455 | 2,18 ms | 3,41 ms | non relevé | 0 % |
+
+Le p99 n'était pas extrait par ces deux tests ; il l'est pour les mesures du portail (`charge.md`, `panne-cible.md`).

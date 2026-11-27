@@ -28,6 +28,7 @@ charge)   # sprint 09 / G3 : SLO sous charge, côté client (CloudFront) et côt
   entete "charge k6 sur le portail de production (SLO p95 < 500 ms, p99 < 1 s, erreurs < 0,5 %)"
   DEBUT=$(maintenant)
   k6 run -q --summary-export preuves/charge-k6.json -e CIBLE="$CF" -e DUREE=2m -e VUS=3 tests/charge/portail.js > preuves/charge-k6.txt 2>&1; RC=$?
+  ligne "Durée / utilisateurs virtuels" "2 min / 3"
   k6_resume preuves/charge-k6.json
   sleep 60   # métriques de l'ALB publiées à la minute
   ligne "ALB : TargetResponseTime p95 / p99 (CloudWatch, pendant le test)" "$(aws cloudwatch get-metric-statistics --namespace AWS/ApplicationELB --metric-name TargetResponseTime \
@@ -78,7 +79,7 @@ panne-cible)  # sprint 09 : panne simulée d'une cible pendant la charge ; déla
   T3=""; for _ in $(seq 1 60); do
     [ "$(aws elbv2 describe-target-health --target-group-arn "$TG" --targets Id="$W1" --query 'TargetHealthDescriptions[0].TargetHealth.State' --output text)" = healthy ] && { T3=$(maintenant); break; }; sleep 2; done
   ligne "web-01 réintégré après" "${T3:+$((T3 - T2)) s}"
-  wait "$K6"; k6_resume preuves/panne-cible-k6.json
+  wait "$K6"; ligne "Durée / utilisateurs virtuels" "3 min / 3"; k6_resume preuves/panne-cible-k6.json
   ERR=$(jq '.metrics.http_req_failed.passes' preuves/panne-cible-k6.json); ligne "Requêtes en erreur pendant la panne" "$ERR"
   # l'ALB ne rejoue pas une requête échouée : les erreurs se limitent à la fenêtre de détection (intervalle × 2 échecs)
   ligne "Fenêtre de détection configurée (intervalle × échecs)" "$(aws elbv2 describe-target-groups --target-group-arns "$TG" --query 'TargetGroups[0].[HealthCheckIntervalSeconds, UnhealthyThresholdCount]' --output text | awk '{print $1 " s × " $2 " = " $1 * $2 " s"}')"
