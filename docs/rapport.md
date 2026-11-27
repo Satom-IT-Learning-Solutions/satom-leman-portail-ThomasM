@@ -6,17 +6,9 @@
 
 ## 1. Architecture
 
-```
-Conseillers ─HTTPS→ CloudFront (/static/* en cache) ─HTTP + en-tête secret→ WAF régional → ALB ─┬→ web-01 (1a), web-02 (1b)
-                                                                                                 └→ /api/* → app-01 (1a)
-Route 53 : portail.leman-finance.example  PRIMARY prod ⇄ SECONDARY dev (contrôle HTTPS 10 s) · zone privée prod.leman.internal
+![Architecture du portail des conseillers : flux, réseaux, supervision et pipeline](architecture.svg)
 
-VPC prod 10.0/16 et dev 10.1/16 (2 zones) : privé → Network Firewall (liste blanche) → NAT → IGW ; SSM par endpoints privés
-       ├─ peering dev → prod (dev-01 → app-01:8080 seul)
-       └─ tgw-leman (64512) : tables dev / prod / sites séparées
-             ├─ VPN siège (192.168.10/24) et agence (192.168.20/24) : 2 tunnels IKEv2 chacun, BGP
-             └─ dxgw-leman (64513) : Direct Connect, prod seule annoncée (conception, maquette sur le VPN)
-```
+*Lecture :* ① le nom du portail est résolu par Route 53, qui bascule vers dev si la prod tombe ; ② les conseillers arrivent en HTTPS sur CloudFront ; ③ CloudFront transmet à l'ALB, qui n'accepte que CloudFront et l'en-tête secret, après le WAF. Les flèches pleines suivent le flux du portail ; les pointillés montrent le secours, la sortie filtrée par le pare-feu et les mesures envoyées à la supervision.
 
 - **13 sprints, 13 stacks CloudFormation**, sans compter le socle :
   - 8 par environnement (dev et prod, mêmes templates, paramètres séparés) ;
