@@ -17,7 +17,7 @@
   - deux rôles : déploiement, et exécution CloudFormation ;
   - **le rôle d'exécution ne peut pas modifier les rôles de la pipeline** (refus explicite) ;
   - change sets, validation manuelle avant la prod.
-- **18 ADR** dans `docs/adr/`.
+- **19 ADR** dans `docs/adr/`, dont le registre des dérogations de sécurité (0019 : risque, propriétaire, date de revue).
 
 ## 2. Résultats
 

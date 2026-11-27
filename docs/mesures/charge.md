@@ -2,6 +2,17 @@
 
 Source : workflow `preuves`, résumé du run et artefact `preuves-<scénario>-<run>`. Tableaux copiés tels quels depuis les journaux des runs.
 
+## Conditions du test
+
+| Paramètre | Valeur |
+|---|---|
+| Outil | k6 (`tests/charge/portail.js`), lancé par le workflow `preuves` depuis un runner GitHub |
+| Cible | portail de prod par CloudFront (HTTPS), donc toute la chaîne : CloudFront → WAF → ALB → web-01/web-02 et app-01 |
+| Durée | **2 minutes** |
+| Utilisateurs virtuels | **3**, chacun enchaîne accueil, `/api/sante` et `/static/style.css`, puis 1 s de pause |
+| Seuils (SLO de l'énoncé) | p95 < 500 ms, p99 < 1 s, erreurs < 0,5 % |
+| Pourquoi 3 utilisateurs | rester sous la limite de débit du WAF (3 000 requêtes / 5 min par adresse) : au-delà, on mesurerait le WAF, pas le portail |
+
 ## Run #5
 
 ### Preuve : charge k6 sur le portail de production (SLO p95 < 500 ms, p99 < 1 s, erreurs < 0,5 %) — 2026-11-25 13:29 UTC — 3ad3ec5c67e612247cbedec2fb8ce2d31c305e82
