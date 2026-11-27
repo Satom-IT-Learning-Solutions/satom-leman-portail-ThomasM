@@ -16,4 +16,4 @@ Source : workflow `preuves`, résumé du run et artefact `preuves-<scénario>-<r
 
 **Objectif : 0 alerte haute — atteint**
 
-**Suite :** l'alerte de risque moyen (en-tête CSP absent) est acceptée pour le portail de démonstration : sa page ne contient aucun script et ne charge que des ressources de sa propre origine. L'ajout de l'en-tête par la politique d'en-têtes de CloudFront reste au plan d'amélioration du rapport.
+**Suite (27.11) :** l'en-tête CSP manquant a été ajouté par une politique d'en-têtes de CloudFront (PR #42 : `default-src 'none'`, ressources de la même origine, aucun cadre). Sa présence est vérifiée à chaque déploiement par le test T07.14, vert en prod (runs #95, #96, #98). Le scan ZAP n'a pas été relancé avant la destruction finale : l'alerte de risque moyen est corrigée, mais sa disparition n'a pas été mesurée par ZAP.

@@ -8,6 +8,9 @@ on:
     types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
+    # une fusion qui ne touche que la documentation ne redéploie rien (sinon le job 4 recréerait dev
+    # sans validation, même après la destruction finale) ; les contrôles des PR, eux, tournent toujours
+    paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
 
 permissions:
@@ -44,7 +47,7 @@ jobs:
         # actionlint 1.7.12 ne connaît pas encore « queue » (file d'attente des groupes de concurrence, GitHub mai 2026)
         run: actionlint -ignore 'unexpected key "queue" for "concurrency" section'
       - name: shellcheck (scripts et tests)
-        run: shellcheck -S warning -x scripts/*.sh tests/*.sh tests/commun/*.sh
+        run: shellcheck -S warning -x scripts/*.sh tests/*.sh tests/commun/*.sh outils/*.sh
       - name: Tests unitaires (contrôle des droits, plages, ressource personnalisée)
         run: |
           pip install --quiet pytest pytest-cov
