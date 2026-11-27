@@ -2,14 +2,14 @@
 
 **Déclencheur** : `TunnelState` < 1 sur la connexion d'un site (au moins un des deux tunnels n'est plus UP) pendant 5 minutes. La statistique est `Minimum` : avec `Maximum`, la valeur reste à 1 tant qu'un tunnel tient, et l'alarme ne réagissait qu'à la perte des deux (constaté le 25.11, preuves #8). Le service n'est pas coupé tant que l'autre tunnel tient : BGP bascule seul.
 
-## 1. Constater (2 min)
+## 1. Symptôme : constater (2 min)
 
 ```bash
 VPN=$(aws cloudformation describe-stacks --stack-name satom-commun-vpn-TM --query "Stacks[0].Outputs[?OutputKey=='VpnSiege'].OutputValue" --output text)
 aws ec2 describe-vpn-connections --vpn-connection-ids "$VPN" --query 'VpnConnections[0].VgwTelemetry[].[OutsideIpAddress,Status,StatusMessage,AcceptedRouteCount]' --output table
 ```
 
-## 2. Côté AWS (journaux IKE et BGP)
+## 2. Diagnostic côté AWS (journaux IKE et BGP)
 
 Groupe de journaux `/aws/vendedlogs/satom/prod/vpn-TM` (CloudWatch Logs Insights) :
 
@@ -17,7 +17,7 @@ Groupe de journaux `/aws/vendedlogs/satom/prod/vpn-TM` (CloudWatch Logs Insights
 fields @timestamp, @message | filter @message like /DOWN|failed|error|NO_PROPOSAL|AUTHENTICATION/ | sort @timestamp desc | limit 50
 ```
 
-## 3. Côté site (routeur, par SSM, sans SSH)
+## 3. Diagnostic côté site (routeur, par SSM, sans SSH)
 
 ```bash
 aws ssm start-session --target <id du routeur>   # puis :
@@ -26,7 +26,7 @@ sudo vtysh -c 'show bgp summary'   # voisins 169.254.x.1 / .5 : Established ?
 sudo journalctl -u strongswan --since -15min | tail -50
 ```
 
-## 4. Rétablir
+## 4. Action corrective : rétablir
 
 | Cause | Action |
 |---|---|
