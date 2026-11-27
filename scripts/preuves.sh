@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Preuves mesurées des sprints 07 à 13 (workflow manuel « preuves », environnement prod : validation requise).
-# Usage : scripts/preuves.sh <charge|dast|lighthouse|cache|panne-cible|panne-prod|coupure-vpn|conformite>
+# Usage : scripts/preuves.sh <charge|dast|lighthouse|cache|panne-cible|panne-prod|coupure-vpn|conformite|disponibilite>
 # Chaque scénario écrit preuves/<scénario>.md (tableau Markdown, repris dans docs/mesures/) ; code retour 0 si l'objectif est atteint.
 set -uo pipefail
 SCENARIO=${1:?usage : preuves.sh <scénario>}
@@ -156,6 +156,44 @@ coupure-vpn)  # sprints 07 et 08 : coupure du tunnel principal du siège ; bascu
   ligne "Interruption maximale vue du siège (requêtes 1/s vers app-01)" "$(awk -v t0="$T0" '$1 >= t0 { if ($2 != 200) { n++; if (n > m) m = n } else n = 0 } END { print m + 0 " s" }' preuves/coupure-vpn-sonde.txt)"
   ligne "Requêtes en échec / total pendant la mesure" "$(awk -v t0="$T0" '$1 >= t0 { t++; if ($2 != 200) e++ } END { print e + 0 " / " t + 0 }' preuves/coupure-vpn-sonde.txt)"
   verdict "bascule sur le secours et alarme TunnelState déclenchée" "$([ -n "$TB" ] && [ -n "$TA" ] && echo 0 || echo 1)" ;;
+
+disponibilite)   # SLO de l'énoncé : disponibilité ≥ 99,5 % et budget d'erreur < 100 %, sur l'historique CloudWatch de la prod
+  entete "disponibilité et budget d'erreur de la prod (SLO 99,5 %), sur l'historique CloudWatch"
+  HC=$(sortie_de commun dns SanteProd); ALBN=$(sortie_de prod portail AlbFullName)
+  FIN=$(( $(maintenant) / 60 * 60 ))
+  CREA=$(date -d "$(aws cloudformation describe-stacks --stack-name satom-commun-dns-TM --query 'Stacks[0].CreationTime' --output text)" +%s)
+  DEBUT=$(( (CREA / 60 + 10) * 60 ))   # 10 min après la création du contrôle de santé
+  [ $((FIN - DEBUT)) -gt $((14 * 86400)) ] && DEBUT=$((FIN - 14 * 86400))   # points à la minute conservés 15 jours
+  iso() { date -u -d "@$1" +%FT%TZ; }
+  # 1) disponibilité vue de l'extérieur : statut du contrôle de santé Route 53 (métriques en us-east-1), minute par minute
+  : > preuves/sante.txt
+  for ((t = DEBUT; t < FIN; t += 86400)); do   # 1 440 points au plus par appel
+    f=$(( t + 86400 < FIN ? t + 86400 : FIN ))
+    aws cloudwatch get-metric-statistics --region us-east-1 --namespace AWS/Route53 --metric-name HealthCheckStatus \
+      --dimensions Name=HealthCheckId,Value="$HC" --start-time "$(iso "$t")" --end-time "$(iso "$f")" \
+      --period 60 --statistics Minimum --output json | jq -r '.Datapoints[] | "\(.Timestamp) \(.Minimum)"' >> preuves/sante.txt
+  done
+  sort -o preuves/sante.txt preuves/sante.txt
+  TOT=$(( (FIN - DEBUT) / 60 )); MES=$(wc -l < preuves/sante.txt); KO=$(awk '$2 < 1' preuves/sante.txt | wc -l)
+  ligne "Fenêtre mesurée" "$(iso "$DEBUT") → $(iso "$FIN") ($((TOT / 60)) h $((TOT % 60)) min)"
+  ligne "Minutes mesurées / minutes indisponibles" "$MES / $KO"
+  ligne "Périodes indisponibles (UTC)" "$(awk '$2 < 1 {print substr($1, 1, 16)}' preuves/sante.txt | awk -F'[T:]' '
+      { m = $2 * 60 + $3; d = $1 } NR > 1 && (d != pd || m != pm + 1) { printf "%s %s → %02d:%02d (%d min) ; ", pd, deb, int(pm / 60), pm % 60, n; n = 0 }
+      { if (n == 0) deb = sprintf("%02d:%02d", int(m / 60), m % 60); n++; pd = d; pm = m }
+      END { if (n) printf "%s %s → %02d:%02d (%d min)", pd, deb, int(pm / 60), pm % 60, n }')"
+  DISPO=$(awk -v m="$MES" -v k="$KO" 'BEGIN { printf "%.3f", (m > 0 ? 100 * (m - k) / m : 0) }')
+  CONSO=$(awk -v m="$MES" -v k="$KO" 'BEGIN { printf "%.0f", (m > 0 ? 100 * k / (0.005 * m) : 0) }')
+  ligne "**Disponibilité** (objectif ≥ 99,5 %)" "**${DISPO/./,} %**"
+  ligne "**Budget d'erreur consommé** (0,5 % de la fenêtre = $(awk -v m="$MES" 'BEGIN { printf "%.0f", 0.005 * m }') min)" "**${CONSO} %**"
+  # 2) budget d'erreur en requêtes : 5xx de l'ALB et des cibles rapportés au nombre de requêtes
+  somme() { aws cloudwatch get-metric-statistics --namespace AWS/ApplicationELB --metric-name "$1" \
+      --dimensions Name=LoadBalancer,Value="$ALBN" --start-time "$(iso "$DEBUT")" --end-time "$(iso "$FIN")" \
+      --period 3600 --statistics Sum --output json | jq '[.Datapoints[].Sum] | add // 0 | floor'; }
+  REQ=$(somme RequestCount); E5=$(( $(somme HTTPCode_ELB_5XX_Count) + $(somme HTTPCode_Target_5XX_Count) ))
+  ligne "Requêtes / réponses 5xx (ALB et cibles)" "$REQ / $E5"
+  ligne "Taux d'erreur 5xx sur la fenêtre (objectif < 0,5 %)" "$(awk -v r="$REQ" -v e="$E5" 'BEGIN { printf "%.3f %%", (r > 0 ? 100 * e / r : 0) }' | tr . ,)"
+  ligne "Note" "les pannes provoquées par les preuves (panne-prod, panne-cible) sont comptées comme de vraies pannes ; la fenêtre est plus courte que le mois du SLO, car l'environnement est reconstruit puis détruit pendant la formation"
+  verdict "disponibilité ≥ 99,5 % et budget d'erreur consommé < 100 %" "$(awk -v d="$DISPO" -v c="$CONSO" -v m="$MES" 'BEGIN { print (m > 0 && d >= 99.5 && c < 100) ? 0 : 1 }')" ;;
 
 conformite)   # sprint 12 / G4 : services de conformité du compte (lecture seule) et score de nos ressources
   entete "conformité (GuardDuty, Security Hub CIS, Config)"
