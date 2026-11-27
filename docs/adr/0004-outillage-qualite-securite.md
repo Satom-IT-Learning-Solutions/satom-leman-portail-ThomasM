@@ -7,6 +7,6 @@
 
 ## Révision du sprint 13
 
-- **SonarQube est ajouté au pipeline** (job 2b) : un serveur SonarQube Community **éphémère**, lancé dans le runner à chaque exécution, avec la couverture des tests unitaires. Il ne bloque pas le pipeline. Sa quality gate ne juge que le nouveau code, donc elle passe toujours sur un serveur éphémère : le résumé du job détaille les problèmes sur tout le code, et ils sont triés (`docs/mesures/sonarqube.md`, ADR 0019).
+- **SonarQube est ajouté au pipeline** (job 2b) : un serveur SonarQube Community **éphémère**, lancé dans le runner à chaque exécution, avec la couverture des tests unitaires. Il ne bloque pas le pipeline. La gate par défaut ne juge que le nouveau code et passait toujours sur un serveur éphémère : le job crée donc une gate sur tout le code (0 bug, notes A, couverture ≥ 80 %, duplication ≤ 3 %), et compare les vulnérabilités à la liste triée `policies/sonarqube-acceptees.tsv` (ADR 0019). Bloquant en PR.
 - **Security Hub reste inactif** (compte partagé). Le scénario `conformite` mesure à la place la conformité de nos ressources avec Checkov (ADR 0017).
 - **SCA ajoutée** : SBOM (Syft) et Grype, qui fait échouer le pipeline dès une vulnérabilité haute.

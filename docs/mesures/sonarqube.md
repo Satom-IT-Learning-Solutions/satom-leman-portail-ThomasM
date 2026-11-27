@@ -2,6 +2,13 @@
 
 Source : runs #69 et #71 du pipeline, job « 2b · Qualité de code (SonarQube, rapport) », serveur SonarQube Community éphémère, profils « Sonar way ».
 
+## Quality gate et contrôle du tri (depuis le 27.11)
+
+- **Quality gate sur tout le code.** La gate par défaut « Sonar way » ne juge que le nouveau code ; sur notre serveur éphémère (première analyse à chaque run), elle passait toujours. Le job 2b crée maintenant la gate « Portail TM - tout le code » et en fait la gate par défaut : **0 bug, fiabilité A, maintenabilité A, couverture ≥ 80 %, duplication ≤ 3 %**.
+- **Vulnérabilités triées.** Les vulnérabilités ouvertes sont comparées à `policies/sonarqube-acceptees.tsv` (règle, fichier, nombre maximal, dérogation de l'ADR 0019) par `scripts/verifier-sonar.py`. Toute vulnérabilité en plus est « non triée ».
+- **Verdict.** Le job échoue si la gate n'est pas OK ou si une vulnérabilité n'est pas triée. C'est bloquant en PR, et non bloquant sur `main`, pour qu'un incident du serveur éphémère ne compte pas comme un changement en échec.
+- **Couverture** des scripts Python : 60,5 % → **94 %** (tests de `dora.py` et `verifier-sonar.py`).
+
 ## Mesures
 
 | Mesure | Valeur |

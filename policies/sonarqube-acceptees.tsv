@@ -1,0 +1,10 @@
+# Vulnérabilités SonarQube acceptées après tri (docs/mesures/sonarqube.md), avec leur dérogation (ADR 0019).
+# Une ligne par règle et par fichier : nombre maximal accepté. Toute vulnérabilité en plus, ou d'une autre
+# règle, ou dans un autre fichier, est « non triée » et fait échouer le contrôle du job 2b.
+# règle	fichier	maximum	dérogation
+cloudformation:S5332	templates/07-portail.yaml	1	D1
+cloudformation:S6258	templates/07-portail.yaml	2	D4
+cloudformation:S6304	templates/00-bootstrap.yaml	7	D12, D13
+cloudformation:S6329	templates/05-calcul.yaml	5	D15
+cloudformation:S6329	templates/commun/01-peering.yaml	2	D7
+cloudformation:S6329	templates/commun/03-vpn.yaml	4	D8
