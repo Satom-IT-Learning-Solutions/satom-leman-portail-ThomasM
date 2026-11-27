@@ -431,7 +431,7 @@ Resources:
           Compress: true
           CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad            # gere : CachingDisabled (portail dynamique)
           OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac    # gere : AllViewerExceptHostHeader
-          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03  # gere : SecurityHeadersPolicy (HSTS, etc.)
+          ResponseHeadersPolicyId: !Ref EntetesSecurite  # HSTS, CSP, etc.
         CacheBehaviors:
           - PathPattern: /static/*
             TargetOriginId: alb
@@ -440,7 +440,7 @@ Resources:
             CachedMethods: [GET, HEAD]
             Compress: true
             CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6          # gere : CachingOptimized
-            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+            ResponseHeadersPolicyId: !Ref EntetesSecurite
           - PathPattern: /api/*
             TargetOriginId: alb
             ViewerProtocolPolicy: redirect-to-https
@@ -449,12 +449,43 @@ Resources:
             Compress: true
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # CachingDisabled
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
-            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+            ResponseHeadersPolicyId: !Ref EntetesSecurite
         ViewerCertificate:
           CloudFrontDefaultCertificate: true
       Tags:
         - Key: Name
           Value: !Sub cf-portail-${Environnement}-TM
+
+  # En-tetes de securite des reponses : ceux de la politique geree SecurityHeadersPolicy, plus une CSP
+  # (ZAP, run preuves #4 : seule alerte de risque moyen, « Content Security Policy Header Not Set »).
+  # La page n'a ni script ni style en ligne : tout vient de la meme origine.
+  EntetesSecurite:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub satom-entetes-${Environnement}-TM
+        Comment: HSTS, CSP, nosniff, anti-cadre, referer
+        SecurityHeadersConfig:
+          ContentSecurityPolicy:
+            ContentSecurityPolicy: "default-src 'none'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+            Override: true
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 31536000
+            IncludeSubdomains: false
+            Preload: false
+            Override: true
+          ContentTypeOptions:
+            Override: true
+          FrameOptions:
+            FrameOption: DENY
+            Override: true
+          ReferrerPolicy:
+            ReferrerPolicy: strict-origin-when-cross-origin
+            Override: true
+          XSSProtection:
+            Protection: true
+            ModeBlock: true
+            Override: true
 
   MetriquesCloudFront:
     Type: AWS::CloudFront::MonitoringSubscription
