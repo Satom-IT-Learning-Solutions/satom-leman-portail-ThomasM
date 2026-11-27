@@ -91,7 +91,9 @@ jobs:
     name: 2b · Qualité de code (SonarQube, rapport)
     needs: qualite
     runs-on: ubuntu-latest
-    continue-on-error: true    # rapport : un incident du serveur éphémère ne compte pas comme un changement en échec (DORA)
+    # Bloquant en PR (une quality gate rouge ou une vulnérabilité non triée empêche de fusionner sans le voir) ;
+    # non bloquant sur main : un incident du serveur éphémère ne compte pas comme un changement en échec (DORA).
+    continue-on-error: ${{ github.event_name != 'pull_request' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -112,7 +114,21 @@ jobs:
           curl -sf -u admin:admin -X POST "localhost:9000/api/users/change_password" \
             --data-urlencode login=admin --data-urlencode previousPassword=admin --data-urlencode "password=$MDP"
           JETON=$(curl -sf -u "admin:$MDP" -X POST "localhost:9000/api/user_tokens/generate" -d name=ci -d type=GLOBAL_ANALYSIS_TOKEN | jq -r .token)
-          echo "::add-mask::$JETON"; echo "SONAR_TOKEN=$JETON" >> "$GITHUB_ENV"
+          echo "::add-mask::$JETON"; echo "SONAR_TOKEN=$JETON" >> "$GITHUB_ENV"; echo "SONAR_MDP=$MDP" >> "$GITHUB_ENV"
+      - name: Quality gate du projet, sur tout le code
+        # la gate par défaut « Sonar way » ne juge que le nouveau code : sur un serveur éphémère (première analyse
+        # à chaque run), elle passe toujours. Celle-ci porte sur tout le code et devient la gate par défaut.
+        run: |
+          G="Portail TM - tout le code"
+          curl -sf -u "admin:$SONAR_MDP" -X POST localhost:9000/api/qualitygates/create --data-urlencode "name=$G" | jq -c .
+          for c in "bugs GT 0" "reliability_rating GT 1" "sqale_rating GT 1" "coverage LT 80" "duplicated_lines_density GT 3"; do
+            read -r M OP E <<<"$c"
+            curl -s -u "admin:$SONAR_MDP" -X POST localhost:9000/api/qualitygates/create_condition \
+              --data-urlencode "gateName=$G" -d "metric=$M" -d "op=$OP" -d "error=$E" | jq -c .
+          done
+          curl -sf -u "admin:$SONAR_MDP" -X POST localhost:9000/api/qualitygates/set_as_default --data-urlencode "name=$G"
+          curl -sf -u "admin:$SONAR_MDP" "localhost:9000/api/qualitygates/show?name=$(jq -rn --arg g "$G" '$g|@uri')" \
+            | jq -r '.conditions[] | "\(.metric) \(.op) \(.error)"'
       - name: Analyse (Python, CloudFormation, workflows)
         run: |
           docker run --rm --network host -e SONAR_HOST_URL=http://localhost:9000 -e SONAR_TOKEN -v "$PWD:/usr/src" \
@@ -139,17 +155,28 @@ jobs:
             echo; echo "Problèmes ouverts par type : $(jq -r '[.issues[].type] | group_by(.) | map("\(.[0]) \(length)") | join(", ")' sonarqube/problemes.json)"
             # serveur éphémère : chaque run est une première analyse ; la quality gate « Sonar way » ne porte que
             # sur le nouveau code, elle passe donc toujours. Le détail ci-dessous porte sur tout le code.
-            echo; echo "> Quality gate évaluée sur le nouveau code uniquement : sans portée ici (première analyse à chaque run). Voir le détail."
+            echo; echo "Quality gate « Portail TM - tout le code » (et non « Sonar way », qui ne juge que le nouveau code) :"
+            echo; echo "| Condition | Seuil d'échec | Valeur | État |"; echo "|---|---|---|---|"
+            jq -r '.projectStatus.conditions[] | "| \(.metricKey) | \(.comparator) \(.errorThreshold) | \(.actualValue) | \(.status) |"' sonarqube/quality-gate.json
             echo; echo "| Règle | Type | Gravité | Nombre | Fichier:ligne | Exemple de message |"; echo "|---|---|---|---|---|---|"
             jq -r '.issues | group_by(.rule)[]
               | "| \(.[0].rule) | \(.[0].type) | \(.[0].severity) | \(length) | \([.[] | "\(.component | split(":")[1]):\(.line // "-")"] | join(", "))"
                 + " | \(.[0].message | gsub("\\|"; "/") | .[0:110]) |"' sonarqube/problemes.json
+            # vulnérabilités comparées à la liste triée (policies/sonarqube-acceptees.tsv, ADR 0019)
+            echo; echo "### Vulnérabilités : comparaison avec la liste triée"; echo
+            RC=0; python3 scripts/verifier-sonar.py sonarqube/problemes.json policies/sonarqube-acceptees.tsv || RC=$?
+            echo "$RC" > sonarqube/non-triees.rc
           } | tee sonarqube/rapport.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: rapport-sonarqube
           path: sonarqube/
+      - name: Verdict (quality gate sur tout le code, vulnérabilités triées)
+        run: |
+          QG=$(jq -r .projectStatus.status sonarqube/quality-gate.json); RC=$(cat sonarqube/non-triees.rc)
+          echo "quality gate : $QG ; vulnérabilités non triées : $([ "$RC" = 0 ] && echo aucune || echo oui)"
+          [ "$QG" = OK ] && [ "$RC" = 0 ]
 
   sbom:
     name: 3 · SBOM

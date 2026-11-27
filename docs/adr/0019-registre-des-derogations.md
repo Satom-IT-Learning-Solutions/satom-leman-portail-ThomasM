@@ -4,7 +4,7 @@
 - **Contexte** : l'énoncé demande qu'une dérogation à un contrôle de sécurité soit consignée dans un ADR, avec le risque, le propriétaire et la date de revue. Les dérogations étaient jusqu'ici dispersées : commentaires des exemptions Checkov dans les templates, ADR 0002 à 0018, tri SonarQube (`docs/mesures/sonarqube.md`), risques du rapport. Ce registre les rassemble.
 - **Décision** :
   - Toute dérogation figure ci-dessous, avec le contrôle concerné, le risque, la mesure compensatoire, le propriétaire et la date de revue.
-  - Une nouvelle exemption Checkov ou un nouveau problème SonarQube accepté exige une ligne ici, dans la même PR.
+  - Une nouvelle exemption Checkov ou un nouveau problème SonarQube accepté exige une ligne ici, dans la même PR. Pour SonarQube, la liste `policies/sonarqube-acceptees.tsv` (règle, fichier, nombre maximal, dérogation) est vérifiée à chaque run par le job 2b : toute vulnérabilité en plus le fait échouer.
   - **Propriétaire** : Thomas M., équipe TM, pour toutes les lignes.
   - **Date de revue par défaut : 31.12.2026** (fin de la formation), et en tout cas **avant toute mise en production réelle**. Les lignes qui ont une échéance plus proche l'indiquent.
 - **Conséquences** :
@@ -29,6 +29,7 @@
 | D12 | Droits IAM sur toutes les ressources (`Resource: "*"`) pour des actions de lecture ou sans ressource ciblable | CKV_AWS_109, CKV_AWS_111 ; SonarQube S6304 (lignes 158, 186, 207, 293, 316, 463) | droits plus larges que nécessaire | lecture seule ou conditions (région, étiquette, service appelant) ; rôles de la pipeline inaccessibles au rôle d'exécution (ADR 0007, 0012) | 31.12.2026 |
 | D13 | **Rôle d'exécution : `route53:*` et `cloudfront:*` sur toutes les ressources** | SonarQube S6304 (ligne 302) | **dans le compte partagé, ce rôle pourrait modifier les zones et distributions d'autres équipes** | seul CloudFormation endosse ce rôle, pour des stacks `satom-*` revues en PR ; correction prévue : limiter par étiquette `Equipe=TM` dans une nouvelle version du socle | **prochaine version du socle** |
 | D14 | GuardDuty, Security Hub et Config non activés | énoncé (score Security Hub ≥ 90 %) | menaces et dérives non détectées au niveau du compte | services du compte partagé, réservés à son propriétaire ; score de nos ressources par Checkov (91,7 %, exemptions comptées comme des échecs) ; dérive des stacks contrôlée à l'étape 7 (ADR 0017) | 31.12.2026 |
+| D15 | Instances privées (web-01, web-02, app-01 et leurs modèles) sans `AssociatePublicIpAddress: false` explicite | SonarQube S6329 (`05-calcul.yaml`, 5) | IP publique si un sous-réseau changeait de réglage | sous-réseaux privés sans IP publique automatique (T01.4) ; absence d'IP publique mesurée (T05.3) ; l'ajouter imposerait de remplacer les instances, dont les ID sont exportés | 31.12.2026 |
 
 ## Hors registre
 
